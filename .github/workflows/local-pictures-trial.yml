@@ -24,10 +24,13 @@ jobs:
           python-version: "3.12"
       - run: |
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0
+          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0 onnx onnxruntime
           pip freeze | grep -i -E 'torch|diffusers|transformers'
           python -c "import diffusers; diffusers.DreamLiteMobilePipeline"
-      - run: python trial/pictures.py
+      - run: |
+          for v in 1.29.0 1.26.0; do curl -sfL https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/$v/onnxruntime-android-qnn-$v.pom | grep -A5 "<dependency>" || true; curl -sfL -o q.aar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/$v/onnxruntime-android-qnn-$v.aar; unzip -l q.aar; done
+          curl -sfL -o r.aar https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar; unzip -l r.aar
+      - run: python trial/phone_files.py
       - name: Publish pictures
         if: always()
         run: |
@@ -35,4 +38,4 @@ jobs:
           git init -q -b results
           git add .
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-phone
