@@ -54,39 +54,39 @@ data class PoseMatch(val pose: Pose, val limbs: Map<Limb, Boolean>)
 /** Built-in postures. Angles are in degrees from hanging straight down, positive towards screen right. */
 enum class Posture(val pose: Pose, val shots: Set<Shot>) {
     WEIGHT_ON_ONE_LEG(
-        pose(armL = -14f to 6f, armR = 12f to -8f, legL = -16f to -3f, legR = 0f to 0f, hipShift = 0.08f),
+        pose(armL = -14f to 2f, armR = 12f to -8f, legL = -13f to -4f, legR = 1f to 0f, hipShift = 0.06f),
         setOf(Shot.FULL_BODY),
     ),
     HAND_ON_HIP(
-        pose(armL = -10f to 4f, armR = 42f to -52f, legL = -14f to -2f, legR = 2f to 0f, hipShift = 0.08f),
+        pose(armL = -10f to 2f, armR = 44f to -56f, legL = -12f to -3f, legR = 2f to 0f, hipShift = 0.06f),
         setOf(Shot.FULL_BODY, Shot.HALF_BODY),
     ),
     HANDS_IN_POCKETS(
-        pose(armL = -28f to 24f, armR = 28f to -24f, legL = -8f to -2f, legR = 8f to 2f),
+        pose(armL = -20f to 16f, armR = 20f to -16f, legL = -6f to -2f, legR = 6f to 2f),
         setOf(Shot.FULL_BODY, Shot.HALF_BODY),
     ),
     ARMS_CROSSED(
-        pose(armL = -12f to 102f, armR = 12f to -102f, legL = -6f to 0f, legR = 6f to 0f),
+        pose(armL = -10f to 98f, armR = 10f to -104f, legL = -4f to -1f, legR = 6f to 2f),
         setOf(Shot.FULL_BODY, Shot.HALF_BODY),
     ),
     WALKING(
-        pose(armL = -22f to -6f, armR = 20f to 34f, legL = -12f to -4f, legR = 14f to -14f),
+        pose(armL = -16f to -2f, armR = 16f to 24f, legL = -9f to -4f, legR = 12f to -12f),
         setOf(Shot.FULL_BODY),
     ),
     ANKLES_CROSSED(
-        pose(armL = -10f to 4f, armR = 10f to -4f, legL = 6f to 14f, legR = 0f to -4f),
+        pose(armL = -10f to 4f, armR = 10f to -4f, legL = 4f to 16f, legR = 0f to -16f),
         setOf(Shot.FULL_BODY),
     ),
     HAND_TO_CHIN(
-        pose(armL = -14f to 95f, armR = 8f to -150f, legL = -6f to 0f, legR = 6f to 0f),
+        pose(armL = -12f to 92f, armR = 22f to -143f, legL = -5f to -1f, legR = 5f to 1f),
         setOf(Shot.HALF_BODY, Shot.CLOSE_UP),
     );
 
     fun suits(shot: Shot) = (if (shot == Shot.SCENIC) Shot.FULL_BODY else shot) in shots
 }
 
-private const val SHOULDER_HALF = 0.36f
-private const val HIP_HALF = 0.20f
+private const val SHOULDER_HALF = 0.34f
+private const val HIP_HALF = 0.17f
 private const val UPPER_ARM = 0.60f
 private const val FOREARM = 0.52f
 private const val THIGH = 0.84f

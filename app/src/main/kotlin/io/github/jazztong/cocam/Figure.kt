@@ -49,40 +49,46 @@ fun PoseFigure(pose: PoseMatch, modifier: Modifier = Modifier) {
 /** Limbs are green when they match, amber when they do not and white when they cannot be judged. */
 private fun DrawScope.figure(match: PoseMatch, shoulders: Offset, torso: Float) {
     fun Pt.at() = shoulders + Offset(x * torso, y * torso)
-    val left = match.pose.left
-    val right = match.pose.right
-    val trunk = Path().apply {
-        val start = left.shoulder.at()
-        moveTo(start.x, start.y)
-        for (corner in listOfNotNull(right.shoulder, right.hip, left.hip).map { it.at() }) lineTo(corner.x, corner.y)
-        close()
-    }
 
-    fun draw(grow: Float, tint: Color?) {
-        fun limb(bone: Bone, onLeft: Boolean, width: Float) {
-            val (from, to) = match.pose.side(onLeft).bone(bone) ?: return
-            val color = when (match.limbs[Limb(bone, onLeft)]) {
+    /** Every part is drawn wider in a dark tone first, which leaves an outline. */
+    fun limb(bone: Bone, onLeft: Boolean, width: Float, outline: Boolean) {
+        val (from, to) = match.pose.side(onLeft).bone(bone) ?: return
+        val color = when {
+            outline -> Outline
+            else -> when (match.limbs[Limb(bone, onLeft)]) {
                 true -> Good
                 false -> Adjust
                 null -> Color.White
             }
-            drawLine(tint ?: color, from.at(), to.at(), width * torso + grow, StrokeCap.Round)
         }
-        val body = tint ?: Color.White
-        val head = Size(torso * 0.34f + grow, torso * 0.45f + grow)
-        drawOval(body, shoulders + Offset(-head.width / 2, -torso * (HEAD - 0.225f) - head.height / 2), head)
-        drawPath(trunk, body)
-        drawPath(trunk, body, style = Stroke(torso * 0.16f + grow, join = StrokeJoin.Round))
-        for (onLeft in listOf(true, false)) {
-            limb(Bone.THIGH, onLeft, 0.22f)
-            limb(Bone.SHIN, onLeft, 0.17f)
-        }
-        // Arms last, because they can cross the body.
-        for (onLeft in listOf(true, false)) {
-            limb(Bone.UPPER_ARM, onLeft, 0.15f)
-            limb(Bone.FOREARM, onLeft, 0.13f)
-        }
+        drawLine(color, from.at(), to.at(), (if (outline) width + EDGE else width) * torso, StrokeCap.Round)
     }
-    draw(torso * 0.07f, Color(0xFF20262C))
-    draw(0f, null)
+
+    val hipShift = ((match.pose.left.hip?.x ?: 0f) + (match.pose.right.hip?.x ?: 0f)) / 2
+    val trunk = Path().apply {
+        val corners = listOf(Pt(-0.27f, 0.05f), Pt(0.27f, 0.05f), Pt(hipShift + 0.15f, 1f), Pt(hipShift - 0.15f, 1f))
+        corners.map { it.at() }.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+        close()
+    }
+    for (outline in listOf(true, false)) {
+        val color = if (outline) Outline else Color.White
+        val edge = if (outline) EDGE * torso else 0f
+        drawLine(color, Pt(0f, -0.2f).at(), Pt(0f, 0f).at(), 0.15f * torso + edge)
+        drawPath(trunk, color)
+        drawPath(trunk, color, style = Stroke(0.2f * torso + edge, join = StrokeJoin.Round))
+        for (onLeft in listOf(true, false)) {
+            limb(Bone.THIGH, onLeft, 0.24f, outline)
+            limb(Bone.SHIN, onLeft, 0.17f, outline)
+        }
+        val head = Size(torso * 0.32f + edge, torso * 0.45f + edge)
+        drawOval(color, Pt(0f, 0.225f - HEAD).at() - Offset(head.width / 2, head.height / 2), head)
+    }
+    // Arms can cross the body, so each lies on top with an outline of its own.
+    for (onLeft in listOf(true, false)) for (outline in listOf(true, false)) {
+        limb(Bone.UPPER_ARM, onLeft, 0.15f, outline)
+        limb(Bone.FOREARM, onLeft, 0.125f, outline)
+    }
 }
+
+private val Outline = Color(0xFF20262C)
+private const val EDGE = 0.06f

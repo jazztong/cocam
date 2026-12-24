@@ -56,7 +56,10 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          # A slow emulator shows "isn't responding" boxes of its own over the app.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace
       - name: Show failed tests
         if: failure()
         run: grep -rh -A12 "<failure" app/build/outputs/androidTest-results/connected || true
