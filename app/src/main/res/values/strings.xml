@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Co Cam</string>
+
+    <string name="permission_text">Co Cam needs the camera to guide you. Frames are analysed on your phone.</string>
+    <string name="permission_button">Allow camera</string>
+    <string name="permission_settings">Open settings</string>
+    <string name="camera_failed">The camera could not start. Close other camera apps and reopen Co Cam.</string>
+    <string name="save_failed">The photo could not be saved.</string>
+
+    <string name="find_person">Point the camera at the person</string>
+    <string name="zoom_in">Zoom in to %1$s×</string>
+    <plurals name="step_back">
+        <item quantity="one">Take %1$d step back</item>
+        <item quantity="other">Take %1$d steps back</item>
+    </plurals>
+    <plurals name="step_closer">
+        <item quantity="one">Take %1$d step closer</item>
+        <item quantity="other">Take %1$d steps closer</item>
+    </plurals>
+    <string name="raise_phone">Raise the phone about %1$d cm</string>
+    <string name="lower_phone">Lower the phone about %1$d cm</string>
+    <string name="rotate_clockwise">Rotate the phone right until level</string>
+    <string name="rotate_counterclockwise">Rotate the phone left until level</string>
+    <string name="aim_left">Turn a little left</string>
+    <string name="aim_right">Turn a little right</string>
+    <string name="aim_up">Tilt up a little</string>
+    <string name="aim_down">Tilt down a little</string>
+    <string name="wait_for_eyes">Wait, eyes are closed</string>
+    <string name="shoot">Perfect. Take the photo!</string>
+
+    <string name="why_zoom">Then step back. Faces look stretched up close.</string>
+    <string name="why_height_full">Waist height keeps their legs long</string>
+    <string name="why_height_half">Hold it level with their chest</string>
+    <string name="why_height_close">Hold it level with their eyes</string>
+    <string name="why_height_group">Hold it level with their chests</string>
+
+    <string name="pose_full">Ask them to put their weight on the back leg</string>
+    <string name="pose_half">Ask them to turn their shoulders slightly</string>
+    <string name="pose_close">Ask them to bring their chin forward and down</string>
+    <string name="pose_group">Ask them to close the gaps and lean in</string>
+
+    <string name="tip_backlit">Light is behind them. Swap sides or turn them around.</string>
+    <string name="tip_dark">Too dark. Move them towards a light.</string>
+
+    <string name="check_distance">Distance</string>
+    <string name="check_height">Height</string>
+    <string name="check_level">Level</string>
+    <string name="check_aim">Aim</string>
+    <string name="check_light">Light</string>
+
+    <string name="shot_auto">Auto</string>
+    <string name="shot_full">Full body</string>
+    <string name="shot_half">Half body</string>
+    <string name="shot_close">Close-up</string>
+    <string name="shot_group">Group</string>
+
+    <string name="option_thirds">Off-centre</string>
+    <string name="option_voice">Voice</string>
+    <string name="option_auto_shutter">Auto shutter</string>
+
+    <string name="take_photo">Take photo</string>
+    <string name="open_photo">Open last photo</string>
+</resources>

@@ -1,0 +1,254 @@
+package io.github.jazztong.cocam
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.Check
+import io.github.jazztong.cocam.coach.Shot
+
+val Good = Color(0xFF5BE38B)
+val Adjust = Color(0xFFFFC44D)
+private val Panel = Color(0xFF1B2026)
+private val Quiet = Color(0xFFB8C0C8)
+
+data class CameraState(
+    val advice: Advice?,
+    val rollDeg: Float,
+    val aspect: Float,
+    val zoom: Float,
+    val zoomRange: ClosedFloatingPointRange<Float>,
+    val shot: Shot,
+    val thirds: Boolean = false,
+    val voice: Boolean = false,
+    val autoShutter: Boolean = false,
+    val failed: Boolean = false,
+    val hasPhoto: Boolean = false,
+)
+
+class CameraActions(
+    val onShot: (Shot) -> Unit = {},
+    val onZoom: (Float) -> Unit = {},
+    val onThirds: (Boolean) -> Unit = {},
+    val onVoice: (Boolean) -> Unit = {},
+    val onAutoShutter: (Boolean) -> Unit = {},
+    val onShutter: () -> Unit = {},
+    val onOpenPhoto: () -> Unit = {},
+)
+
+/** Controls sit below the picture on a narrow screen and beside it on a wide or unfolded one. */
+@Composable
+fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+        if (maxWidth > 600.dp || maxWidth > maxHeight) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Picture(state, actions, preview) }
+                Column(Modifier.width(280.dp).fillMaxHeight().padding(12.dp)) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        Arrangement.spacedBy(12.dp),
+                    ) {
+                        InstructionCard(state)
+                        Checks(state.advice)
+                        Shots(state, actions)
+                        Options(state, actions)
+                    }
+                    Zooms(state, actions)
+                    Shutter(state, actions)
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
+                InstructionCard(state, Modifier.padding(horizontal = 12.dp))
+                Checks(state.advice, Modifier.padding(horizontal = 12.dp))
+                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Picture(state, actions, preview) }
+                Zooms(state, actions)
+                Shots(state, actions)
+                Options(state, actions)
+                Shutter(state, actions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Picture(state: CameraState, actions: CameraActions, preview: @Composable () -> Unit) {
+    val zoom by rememberUpdatedState(state.zoom)
+    val onZoom by rememberUpdatedState(actions.onZoom)
+    Box(
+        Modifier.aspectRatio(state.aspect).clip(RoundedCornerShape(12.dp)).pointerInput(Unit) {
+            detectTransformGestures { _, _, change, _ -> if (change != 1f) onZoom(zoom * change) }
+        },
+    ) {
+        preview()
+        GuideOverlay(state.advice, state.rollDeg, Modifier.fillMaxSize())
+        if (state.failed) {
+            Text(
+                stringResource(R.string.camera_failed),
+                Modifier.align(Alignment.Center).padding(24.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier) {
+    val resources = LocalResources.current
+    val advice = state.advice
+    val color = if (advice?.ready == true) Good else Adjust
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 84.dp).background(Panel, RoundedCornerShape(16.dp)).padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MoveIcon(advice?.instruction?.move, color, Modifier.size(44.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                advice?.let(resources::instruction) ?: stringResource(R.string.find_person),
+                color = color, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+            )
+            advice?.let(resources::detail)?.let { Text(it, color = Quiet, fontSize = 14.sp, lineHeight = 18.sp) }
+        }
+    }
+}
+
+@Composable
+private fun Checks(advice: Advice?, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        for (check in Check.entries) {
+            val passed = advice != null && check in advice.passed
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(10.dp)
+                        .then(
+                            if (passed) Modifier.background(Good, CircleShape)
+                            else Modifier.border(2.dp, if (advice?.subject == null) Quiet else Adjust, CircleShape),
+                        ),
+                )
+                Text(stringResource(check.label), color = if (passed) Good else Quiet, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Shots(state: CameraState, actions: CameraActions) = Chips {
+    for (shot in Shot.entries) {
+        FilterChip(state.shot == shot, { actions.onShot(shot) }, { Text(stringResource(shot.label)) })
+    }
+}
+
+@Composable
+private fun Options(state: CameraState, actions: CameraActions) = Chips {
+    FilterChip(state.thirds, { actions.onThirds(!state.thirds) }, { Text(stringResource(R.string.option_thirds)) })
+    FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
+    FilterChip(
+        state.autoShutter,
+        { actions.onAutoShutter(!state.autoShutter) },
+        { Text(stringResource(R.string.option_auto_shutter)) },
+    )
+}
+
+@Composable
+private fun Chips(content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(8.dp),
+    ) { content() }
+}
+
+@Composable
+private fun Zooms(state: CameraState, actions: CameraActions) {
+    val range = state.zoomRange
+    val steps = buildList {
+        if (range.start < 0.95f) add(range.start)
+        addAll(listOf(1f, 2f, 3f).filter { it in range })
+    }
+    val current = steps.lastOrNull { it <= state.zoom * 1.01f }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        for (step in steps) {
+            val selected = step == current
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(Panel)
+                    .clickable(role = Role.Button) { actions.onZoom(step) },
+                Alignment.Center,
+            ) {
+                Text(
+                    zoomLabel(if (selected) state.zoom else step) + "×",
+                    color = if (selected) Good else Color.White, fontSize = 14.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Shutter(state: CameraState, actions: CameraActions) {
+    val takePhoto = stringResource(R.string.take_photo)
+    val openPhoto = stringResource(R.string.open_photo)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        Arrangement.SpaceEvenly,
+        Alignment.CenterVertically,
+    ) {
+        if (state.hasPhoto) {
+            Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Panel)
+                    .clickable(role = Role.Button, onClick = actions.onOpenPhoto)
+                    .semantics { contentDescription = openPhoto },
+                Alignment.Center,
+            ) { PhotoIcon(Modifier.size(26.dp)) }
+        } else {
+            Spacer(Modifier.size(48.dp))
+        }
+        Box(
+            Modifier.size(76.dp).border(4.dp, if (state.advice?.ready == true) Good else Color.White, CircleShape)
+                .padding(8.dp).clip(CircleShape)
+                .background(if (state.advice?.ready == true) Good else Color.White)
+                .clickable(role = Role.Button, onClick = actions.onShutter)
+                .semantics { contentDescription = takePhoto },
+        )
+        Spacer(Modifier.size(48.dp))
+    }
+}
