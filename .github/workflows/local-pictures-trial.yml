@@ -1,0 +1,38 @@
+name: Local pictures trial
+
+# Judges whether a small model could draw the best shot on the phone. The weights are for non-commercial use, so they
+# are only fetched for the run and never published.
+on:
+  push:
+    branches: [local-pictures-trial]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: local-pictures-trial
+  cancel-in-progress: true
+
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==4.57.3 accelerate pillow "git+https://github.com/huggingface/diffusers.git"
+          pip freeze | grep -i -E 'torch|diffusers|transformers'
+          python -c "import diffusers; diffusers.DreamLiteMobilePipeline"
+      - run: python trial/pictures.py
+      - name: Publish pictures
+        if: always()
+        run: |
+          cd trial/out
+          git init -q -b results
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-results
