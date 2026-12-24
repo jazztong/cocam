@@ -2,15 +2,12 @@ package io.github.jazztong.cocam
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
-import androidx.camera.camera2.interop.Camera2CameraInfo
-import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
@@ -44,7 +41,6 @@ import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import kotlin.math.hypot
 
 /** Runs the camera and keeps the coach's latest advice as Compose state. */
 class CameraSession(private val context: Context) {
@@ -101,7 +97,7 @@ class CameraSession(private val context: Context) {
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
 
-    @Volatile private var lensMm = DEFAULT_LENS_MM
+    private val lensMm = mainLensMm(context)
     @Volatile private var displayRotation = Surface.ROTATION_0
     @Volatile private var closed = false
 
@@ -119,7 +115,6 @@ class CameraSession(private val context: Context) {
                 owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis,
             )
             this.camera = camera
-            lensMm = equivalentMm(camera)
             camera.cameraInfo.zoomState.observe(owner) {
                 zoom = it.zoomRatio
                 zoomRange = it.minZoomRatio..it.maxZoomRatio
@@ -267,23 +262,9 @@ class CameraSession(private val context: Context) {
         }
     }
 
-    /** The main lens as a 35 mm equivalent, which is what 1x zoom means. */
-    @OptIn(ExperimentalCamera2Interop::class)
-    private fun equivalentMm(camera: Camera): Float {
-        val info = Camera2CameraInfo.from(camera.cameraInfo)
-        val focal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
-        val sensor = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-        if (focal == null || sensor == null) return DEFAULT_LENS_MM
-        val mm = focal * FULL_FRAME_DIAGONAL_MM / hypot(sensor.width, sensor.height)
-        // Some phones report nonsense here; every main phone lens falls in this range.
-        return if (mm in 18f..35f) mm else DEFAULT_LENS_MM
-    }
-
     private companion object {
         const val TAG = "CoCam"
         const val CAPTURE_TIMEOUT_MS = 6_000L
-        const val DEFAULT_LENS_MM = 23f
-        const val FULL_FRAME_DIAGONAL_MM = 43.27f
         val DIRECT = Executor { it.run() }
     }
 }

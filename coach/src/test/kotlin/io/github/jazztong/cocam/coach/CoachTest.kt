@@ -205,3 +205,60 @@ class BrightnessTest {
         assertEquals(110f, map(90).mean(), 0.1f)
     }
 }
+
+class ViewfinderTest {
+    private val w = 540
+    private val h = 1210
+
+    private fun screen(area: Box, dark: Box? = null) = ByteArray(w * h) {
+        val x = (it % w + 0.5f) / w
+        val y = (it / w + 0.5f) / h
+        fun Box.holds() = x in left..right && y in top..bottom
+        when {
+            dark?.holds() == true -> 0
+            area.holds() -> 90
+            // A row of buttons on each bar.
+            (it / w == 40 || it / w == h - 100) && it % 60 < 20 -> 200.toByte()
+            else -> 0
+        }
+    }
+
+    private fun assertBox(expected: Box, actual: Box?) {
+        assertEquals(expected.left, actual!!.left, 0.01f)
+        assertEquals(expected.top, actual.top, 0.01f)
+        assertEquals(expected.right, actual.right, 0.01f)
+        assertEquals(expected.bottom, actual.bottom, 0.01f)
+    }
+
+    private val photo = Box(0f, 0.12f, 1f, 0.12f + w * 4f / 3 / h)
+
+    @Test fun `finds the picture between the bars`() = assertBox(photo, Viewfinder().update(screen(photo), w, h))
+
+    @Test fun `finds a picture beside the controls`() {
+        val area = Box(0f, 0.2f, 0.7f, 0.2f + 0.7f * w * 4 / 3 / h)
+        assertBox(area, Viewfinder().update(screen(area), w, h))
+    }
+
+    @Test fun `a dark person does not split the picture`() =
+        assertBox(photo, Viewfinder().update(screen(photo, dark = Box(0.35f, 0.3f, 0.7f, 0.7f)), w, h))
+
+    @Test fun `keeps the last picture through a passing screen`() {
+        val finder = Viewfinder()
+        finder.update(screen(photo), w, h)
+        assertBox(photo, finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h))
+        assertBox(photo, finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h))
+        repeat(4) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        assertBox(Box(0f, 0f, 1f, 1f), finder.area)
+    }
+}
+
+class FocalTest {
+    @Test fun `cropping the sensor keeps the lens`() {
+        val long = focalOverHeight(23f, 3f / 4)
+        assertEquals(0.664f, long, 0.01f)
+        assertEquals("16:9 upright uses the full long side", long, focalOverHeight(23f, 9f / 16), 0.001f)
+        assertEquals("square is the short side", long * 4 / 3, focalOverHeight(23f, 1f), 0.001f)
+        assertEquals("4:3 sideways is the short side", long * 4 / 3, focalOverHeight(23f, 4f / 3), 0.001f)
+        assertEquals("16:9 sideways", long * 16 / 9, focalOverHeight(23f, 16f / 9), 0.001f)
+    }
+}

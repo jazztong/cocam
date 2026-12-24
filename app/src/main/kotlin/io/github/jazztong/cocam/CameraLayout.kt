@@ -81,6 +81,7 @@ class CameraActions(
     val onVoice: (Boolean) -> Unit = {},
     val onAutoShutter: (Boolean) -> Unit = {},
     val onShutter: () -> Unit = {},
+    val onSmartGuide: () -> Unit = {},
     val onOpenPhoto: () -> Unit = {},
 )
 
@@ -257,12 +258,12 @@ private fun Shutter(state: CameraState, actions: CameraActions) {
             Image(
                 thumbnail.asImageBitmap(),
                 openPhoto,
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                Modifier.padding(horizontal = 12.dp).size(48.dp).clip(RoundedCornerShape(12.dp))
                     .clickable(role = Role.Button, onClick = actions.onOpenPhoto),
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Spacer(Modifier.size(48.dp))
+            Spacer(Modifier.width(72.dp))
         }
         Box(
             Modifier.size(76.dp).border(4.dp, if (state.advice?.ready == true) Good else Color.White, CircleShape)
@@ -271,6 +272,11 @@ private fun Shutter(state: CameraState, actions: CameraActions) {
                 .clickable(role = Role.Button, onClick = actions.onShutter)
                 .semantics { contentDescription = takePhoto },
         )
-        Spacer(Modifier.size(48.dp))
+        Text(
+            stringResource(R.string.smart_guide),
+            Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).background(Panel)
+                .clickable(role = Role.Button, onClick = actions.onSmartGuide).padding(vertical = 6.dp),
+            color = Good, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+        )
     }
 }

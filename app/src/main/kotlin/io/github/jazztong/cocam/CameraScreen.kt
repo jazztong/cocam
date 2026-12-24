@@ -72,6 +72,7 @@ fun CameraScreen() {
         session.takePhoto(previewView.bitmap)
     }
 
+    val startGuide = rememberGuideStarter()
     val advice = session.advice
     val move = advice?.instruction?.move
     val ready = advice?.ready == true
@@ -128,6 +129,7 @@ fun CameraScreen() {
             onVoice = { voiceOn = it },
             onAutoShutter = { autoShutter = it },
             onShutter = shoot,
+            onSmartGuide = startGuide,
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },

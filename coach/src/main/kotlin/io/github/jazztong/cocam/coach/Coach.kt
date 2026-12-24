@@ -4,7 +4,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -323,8 +322,18 @@ class Coach {
     }
 }
 
-/** Focal length over frame height, for a 4:3 frame from a lens with the given 35 mm equivalent. */
+/**
+ * Focal length over frame height, for a lens with the given 35 mm equivalent on a 4:3 sensor.
+ *
+ * @param aspect width over height of the frame, which is the largest one of that shape the sensor holds
+ */
 fun focalOverHeight(equivalentMm: Float, aspect: Float): Float {
-    val diagonal = equivalentMm / 43.27f
-    return diagonal * sqrt(1 + aspect * aspect)
+    val overLongSide = equivalentMm / 43.27f * 1.25f
+    val longSideOverHeight = when {
+        aspect <= 3f / 4 -> 1f
+        aspect <= 1f -> aspect * 4 / 3
+        aspect <= 4f / 3 -> 4f / 3
+        else -> aspect
+    }
+    return overLongSide * longSideOverHeight
 }

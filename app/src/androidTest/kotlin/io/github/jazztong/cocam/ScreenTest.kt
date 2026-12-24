@@ -49,12 +49,12 @@ class ScreenTest {
             assertNotNull(device.wait(Until.findObject(By.text("Point the camera at the person")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
             Thread.sleep(5_000)
-            save("camera")
+            saveScreenshot("camera")
             val before = savedPhotos()
             repeat(3) { round ->
                 device.findObject(By.desc("Take photo")).click()
                 assertNotNull("photo $round", device.wait(Until.findObject(By.text("Photo saved")), 30_000))
-                save("saved")
+                saveScreenshot("saved")
                 assertTrue("notice clears", device.wait(Until.gone(By.text("Photo saved")), 10_000))
             }
             assertNotNull(device.findObject(By.desc("Open last photo")))
@@ -109,15 +109,15 @@ class ScreenTest {
                 }
                 Thread.sleep(1_500)
                 assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 10_000))
-                save("${name}_${shot.name.lowercase()}")
+                saveScreenshot("${name}_${shot.name.lowercase()}")
             }
         }
     }
+}
 
-    private fun save(name: String) {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
-        File(folder).mkdirs()
-        File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+fun saveScreenshot(name: String) {
+    val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+    val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+    File(folder).mkdirs()
+    File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }

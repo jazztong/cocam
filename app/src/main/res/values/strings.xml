@@ -62,6 +62,18 @@
     <string name="option_voice">Voice</string>
     <string name="option_auto_shutter">Auto shutter</string>
 
+    <string name="smart_guide">Smart\nguide</string>
+    <string name="guide_title">Smart guide</string>
+    <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. Nothing is recorded or sent.\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="guide_overlay_step">Next, turn on “Display over other apps” for Co Cam, then come back here.</string>
+    <string name="guide_start">Start</string>
+    <string name="guide_cancel">Not now</string>
+    <string name="guide_no_camera">No camera app was found.</string>
+    <string name="guide_running">Guiding on top of your camera</string>
+    <string name="guide_stop">Stop guide</string>
+    <string name="guide_zoom">Zoom %1$s×, tap to change</string>
+    <string name="guide_shot">Shot type %1$s, tap to change</string>
+
     <string name="take_photo">Take photo</string>
     <string name="open_photo">Open last photo</string>
 </resources>
