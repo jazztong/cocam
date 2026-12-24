@@ -112,7 +112,9 @@ class SmartGuideTest {
             assertTrue("still one person, but says $cardTexts", cardSays("Zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
             clickSteadily(By.descStartsWith("Zoom 1×"))
-            assertTrue("follows the zoom, but says $cardTexts", cardSays("Take ", 10))
+            val follows = cardSays("Take ", 10)
+            if (!follows) saveState("does_not_follow")
+            assertTrue("follows the zoom, but says $cardTexts", follows)
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }
             assertTrue("frames the place, but says $cardTexts", cardSays("Set PHOTO", 10))

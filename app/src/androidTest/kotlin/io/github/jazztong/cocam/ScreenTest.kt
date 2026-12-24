@@ -277,6 +277,17 @@ fun saveScreenshot(name: String) {
     File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
+/** What every thread of the app is doing, and the end of the phone's log, to find out why something hangs. */
+fun saveState(name: String) {
+    val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+    val threads = Thread.getAllStackTraces().entries.joinToString("\n\n") { (thread, stack) ->
+        "${thread.name} ${thread.state}\n" + stack.joinToString("\n") { "    $it" }
+    }
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    File(folder).mkdirs()
+    File(folder, "$name.txt").writeText(threads + "\n\n" + device.executeShellCommand("logcat -d -t 1500"))
+}
+
 /** Clicks something on a screen that redraws all the time, where what was found can be gone a moment later. */
 fun clickSteadily(selector: BySelector) {
     val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
