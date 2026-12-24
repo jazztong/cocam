@@ -105,9 +105,10 @@ class ChatGpt private constructor(private val context: Context) {
     fun ask(picture: Bitmap?, guide: Guide) {
         if (picture == null || asking) return
         asking = true
+        val aim = guide.aim
         worker.execute {
             try {
-                guide.follow(adviser.plan(small(picture)))
+                guide.follow(adviser.plan(small(picture)), aim)
             } catch (e: CloudException) {
                 explain(e)
             } catch (e: IOException) {

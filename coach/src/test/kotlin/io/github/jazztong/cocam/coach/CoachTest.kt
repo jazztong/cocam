@@ -137,7 +137,7 @@ class CoachTest {
 
     @Test fun `an empty place shows where to stand`() {
         val empty = goodFull.frame(0).copy(body = null, faces = emptyList())
-        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, sideX = 2f / 3))
+        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, Shot.SCENIC, sideX = 2f / 3))
         assertEquals(Move.STAND_HERE, advice.instruction.move)
         assertEquals(2f / 3, advice.target!!.centerX, 0.01f)
         assertEquals(Posture.WALKING, advice.posture)
@@ -504,5 +504,50 @@ class PanelTest {
         val operator = Operator()
         repeat(3) { assertNull(operator.next(Panel.read(emptyList()), CameraMode.PHOTO, 2f, it * 1000L)) }
         assertTrue(operator.stuck)
+    }
+}
+
+class PlaceTest {
+    private val scenery = Plan(Scene.SCENERY)
+
+    private fun advise(pitch: Float, roll: Float = 0f, sightX: Float? = null, plan: Plan = scenery, shot: Shot = Shot.AUTO): Advice {
+        val coach = Coach()
+        val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), roll, pitch, sightX = sightX)
+        coach.advise(frame, shot, plan)
+        coach.advise(frame.copy(timeMs = 100), shot, plan)
+        return coach.advise(frame.copy(timeMs = 1000), shot, plan)
+    }
+
+    @Test fun `puts the horizon on a third`() {
+        // The horizon is a little above the middle.
+        val advice = advise(pitch = -4f)
+        assertEquals(Shot.VIEW, advice.shot)
+        assertEquals(Move.AIM_DOWN, advice.instruction.move)
+        assertTrue("the box reaches down", advice.framing!!.top > 0.06f)
+        assertEquals(Move.SHOOT, advise(pitch = -14f).instruction.move)
+    }
+
+    @Test fun `levels the horizon first`() =
+        assertEquals(Move.ROTATE_CLOCKWISE, advise(pitch = -4f, roll = 3f).instruction.move)
+
+    @Test fun `ignores a horizon far out of sight`() =
+        assertEquals(Move.SHOOT, advise(pitch = 50f).instruction.move)
+
+    @Test fun `turns towards the main sight`() {
+        val plan = Plan(Scene.SCENERY, Shot.VIEW, sideX = 1f / 3)
+        assertEquals(Move.AIM_RIGHT, advise(-14f, sightX = 0.6f, plan = plan).instruction.move)
+        assertEquals(Move.SHOOT, advise(-14f, sightX = 0.35f, plan = plan).instruction.move)
+    }
+
+    @Test fun `elsewhere it still invites a person, unless a view is asked for`() {
+        assertEquals(Move.STAND_HERE, advise(-14f, plan = Plan(Scene.CITY)).instruction.move)
+        assertEquals(Move.SHOOT, advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).instruction.move)
+    }
+
+    @Test fun `a person who walks in is coached`() {
+        val person = Body(Pt(0.5f, 0.3f), Pt(0.5f, 0.36f), 0.1f, Pt(0.5f, 0.5f), Pt(0.5f, 0.8f))
+        val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body = person)
+        val advice = Coach().advise(frame, plan = Plan(Scene.SCENERY, Shot.VIEW))
+        assertTrue("${advice.shot}", advice.shot != Shot.VIEW && advice.subject != null)
     }
 }

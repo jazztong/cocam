@@ -40,6 +40,7 @@ data class Light(val face: Float, val scene: Float)
  * @param focal focal length divided by the frame height, at the current zoom
  * @param rollDeg positive when the phone is rotated counter-clockwise
  * @param pitchDeg positive when the camera points above the horizon
+ * @param sightX where the main sight of the place is, when known; it may be outside the frame
  */
 data class Frame(
     val timeMs: Long,
@@ -52,10 +53,11 @@ data class Frame(
     val light: Light? = null,
     val zoom: Float = 1f,
     val maxZoom: Float = 1f,
+    val sightX: Float? = null,
 )
 
-/** SCENIC is a full body, small enough to show the place as well. */
-enum class Shot { AUTO, SCENIC, FULL_BODY, HALF_BODY, CLOSE_UP, GROUP }
+/** SCENIC is a full body, small enough to show the place as well. VIEW is the place alone. */
+enum class Shot { AUTO, VIEW, SCENIC, FULL_BODY, HALF_BODY, CLOSE_UP, GROUP }
 
 enum class Placement { CENTER, THIRDS }
 
@@ -107,6 +109,8 @@ data class Advice(
     val tip: String? = null,
     /** The zoom to shoot at, null when it does not matter. */
     val zoom: Float? = null,
+    /** The best framing of a place without people. */
+    val view: Box? = null,
 ) {
     /** Portrait mode blurs the background, which is only welcome when the picture is about the person. */
     val mode
@@ -124,6 +128,7 @@ data class Advice(
      */
     val framing: Box?
         get() {
+            if (view != null) return view
             if (subject == null || target == null) return null
             val scale = subject.height / target.height
             val left = subject.centerX - target.centerX * scale

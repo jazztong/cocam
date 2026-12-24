@@ -8,7 +8,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-data class Tilt(val rollDeg: Float, val pitchDeg: Float) {
+/** @param yawDeg which way the camera points, clockwise from any fixed direction; null when unknown */
+data class Tilt(val rollDeg: Float, val pitchDeg: Float, val yawDeg: Float? = null) {
     companion object {
         /**
          * Which side of the phone is up, counted like `Surface.ROTATION_*`. Keeps [current] while the phone lies

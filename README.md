@@ -40,6 +40,8 @@ Distances assume average adult proportions, so treat steps and centimetres as es
 
 These are common portrait conventions written as rules in `Director.kt` and `Pose.kt`. No model was trained on photographs.
 
+At open scenery with nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. "View" under "More" does this anywhere.
+
 Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 
 ## ChatGPT, optional

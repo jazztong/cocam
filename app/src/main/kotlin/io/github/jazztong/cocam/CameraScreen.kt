@@ -142,7 +142,7 @@ fun CameraScreen() {
 private fun suggestedZoom(shot: Shot) = when (shot) {
     Shot.CLOSE_UP -> 3f
     Shot.SCENIC, Shot.FULL_BODY, Shot.HALF_BODY -> 2f
-    Shot.AUTO, Shot.GROUP -> 1f
+    Shot.AUTO, Shot.VIEW, Shot.GROUP -> 1f
 }
 
 /** A display listener, because turning a phone upside down changes nothing else. */

@@ -12,6 +12,10 @@ import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.Tilt
 import io.github.jazztong.cocam.coach.focalOverHeight
+import kotlin.math.IEEErem
+import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.tan
 
 /**
  * Plans the picture and coaches towards it, whichever camera the picture comes from.
@@ -34,7 +38,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
 
     /** Keeps to this shot while the person stays, or a new zoom would make another shot look like the better one. */
     fun settle(shot: Shot) {
-        if (this.shot == Shot.AUTO && shot != Shot.GROUP) settled = Settled(shot)
+        if (this.shot == Shot.AUTO && shot != Shot.GROUP && shot != Shot.VIEW) settled = Settled(shot)
     }
 
     private val director = Director()
@@ -44,16 +48,35 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     private var last: Advice? = null
 
     /** A plan from outside, with the scene this phone saw when it arrived. */
-    private class Outside(val plan: Plan) {
+    private class Outside(val plan: Plan, val sightDeg: Float?) {
         var scene: Scene? = null
     }
 
     @Volatile private var outside: Outside? = null
 
-    /** Follows this plan until the camera points at another kind of place. */
-    fun follow(plan: Plan) {
+    /** Where the camera points and how wide it sees, to find a spot in the picture again after it moved. */
+    class Aim(private val yawDeg: Float, private val widthOverFocal: Float) {
+        fun direction(x: Float) = yawDeg + Math.toDegrees(atan((x - 0.5) * widthOverFocal)).toFloat()
+
+        /** Null when it is far out of the picture. */
+        fun find(directionDeg: Float): Float? {
+            val off = (directionDeg - yawDeg).IEEErem(360f)
+            if (abs(off) > 60) return null
+            return 0.5f + tan(Math.toRadians(off.toDouble())).toFloat() / widthOverFocal
+        }
+    }
+
+    @Volatile var aim: Aim? = null
+        private set
+
+    /**
+     * Follows this plan until the camera points at another kind of place.
+     *
+     * @param from the aim when the picture was taken that the plan is based on
+     */
+    fun follow(plan: Plan, from: Aim? = null) {
         poseTurn = 0
-        outside = Outside(plan)
+        outside = Outside(plan, plan.sightX?.let { from?.direction(it) })
         settled = null
     }
 
@@ -69,10 +92,13 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             val since = it.scene ?: plan.scene.also { now -> it.scene = now }
             if (since != plan.scene) outside = null
         }
+        val focal = focalOverHeight(lensMm, aspect) * zoom
+        val now = held.yawDeg?.let { Aim(it, aspect / focal) }
+        aim = now
         val frame = Frame(
             timeMs = timeMs,
             aspect = aspect,
-            focal = focalOverHeight(lensMm, aspect) * zoom,
+            focal = focal,
             rollDeg = held.rollDeg,
             pitchDeg = held.pitchDeg,
             body = people.body,
@@ -80,6 +106,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             light = people.faces.maxByOrNull { it.box.height }?.let { Light(picture.mean(it.box), picture.mean()) },
             zoom = zoom,
             maxZoom = maxZoom,
+            sightX = outside?.sightDeg?.let { now?.find(it) },
         )
         val kept = settled?.takeIf { shot == Shot.AUTO && people.faces.size < 2 }
         val advice = coach.advise(frame, kept?.shot ?: shot, outside?.plan ?: plan, poseTurn)

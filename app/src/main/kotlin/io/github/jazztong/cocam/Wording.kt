@@ -49,6 +49,7 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Scene.PLAIN -> null
     },
     when (advice.shot) {
+        Shot.VIEW -> R.string.plan_view
         Shot.SCENIC -> R.string.plan_scenic
         Shot.FULL_BODY -> R.string.plan_full
         Shot.HALF_BODY -> R.string.plan_half
@@ -90,6 +91,12 @@ fun Resources.detail(advice: Advice): String? {
         LightTip.TOO_DARK -> return getString(R.string.tip_dark)
         null -> Unit
     }
+    if (advice.shot == Shot.VIEW) {
+        return when (advice.instruction.move) {
+            Move.AIM_UP, Move.AIM_DOWN -> getString(R.string.why_horizon)
+            else -> advice.tip
+        }
+    }
     val id = when (advice.instruction.move) {
         Move.ZOOM_IN -> R.string.why_zoom
         Move.RAISE_PHONE, Move.LOWER_PHONE -> when (advice.shot) {
@@ -97,7 +104,7 @@ fun Resources.detail(advice: Advice): String? {
             Shot.HALF_BODY -> R.string.why_height_half
             Shot.CLOSE_UP -> R.string.why_height_close
             Shot.GROUP -> R.string.why_height_group
-            Shot.AUTO -> return null
+            Shot.AUTO, Shot.VIEW -> return null
         }
         Move.SHOOT -> when (advice.shot) {
             Shot.CLOSE_UP -> R.string.pose_close
@@ -125,6 +132,7 @@ val SHOT_CHOICES = Shot.entries - Shot.SCENIC
 val Shot.label
     get() = when (this) {
         Shot.AUTO -> R.string.shot_auto
+        Shot.VIEW -> R.string.shot_view
         Shot.FULL_BODY, Shot.SCENIC -> R.string.shot_full
         Shot.HALF_BODY -> R.string.shot_half
         Shot.CLOSE_UP -> R.string.shot_close

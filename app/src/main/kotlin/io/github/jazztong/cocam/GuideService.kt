@@ -124,8 +124,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         val look = control.look() ?: return
         val panel = Panel.read(look.controls)
         val advice = seen?.advice
-        // Not before someone is there, so the camera is left alone until it is needed.
-        val tap = if (automatic && advice?.subject != null) {
+        // Not while waiting for someone, so the camera is left alone until it is needed.
+        val tap = if (automatic && advice?.framing != null) {
             operator.next(panel, advice.mode, advice.zoom, SystemClock.elapsedRealtime())
         } else {
             null

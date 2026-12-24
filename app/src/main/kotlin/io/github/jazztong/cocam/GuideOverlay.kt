@@ -39,7 +39,7 @@ fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier,
         val target = advice?.target
         val subject = advice?.subject
         val framing = advice?.framing
-        if (framing != null && !figure) {
+        if (framing != null && (!figure || advice.view != null)) {
             frameBox(framing, if (advice.ready) Good else Adjust)
             aimArrow(advice.sideways ?: advice.instruction.move)
         } else if (target != null) {
