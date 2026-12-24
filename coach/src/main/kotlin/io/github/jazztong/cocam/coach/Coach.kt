@@ -59,6 +59,7 @@ class Coach {
             target = subject.target,
             pose = match,
             posture = posture,
+            tip = plan.tip,
         )
     }
 
@@ -78,6 +79,7 @@ class Coach {
             target = Box(x - halfWidth, spec.top, x + halfWidth, spec.bottom),
             pose = posture?.let { PoseMatch(it.pose, emptyMap()) },
             posture = posture,
+            tip = plan.tip,
         )
     }
 

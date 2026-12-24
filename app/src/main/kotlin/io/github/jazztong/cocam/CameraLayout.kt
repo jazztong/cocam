@@ -72,6 +72,7 @@ data class CameraState(
     val thumbnail: Bitmap? = null,
     val saving: Boolean = false,
     val notice: String? = null,
+    val chatGpt: ChatGpt? = null,
 )
 
 class CameraActions(
@@ -82,6 +83,7 @@ class CameraActions(
     val onAutoShutter: (Boolean) -> Unit = {},
     val onShutter: () -> Unit = {},
     val onSmartGuide: () -> Unit = {},
+    val onAskChatGpt: () -> Unit = {},
     val onOpenPhoto: () -> Unit = {},
 )
 
@@ -218,6 +220,7 @@ private fun Options(state: CameraState, actions: CameraActions) = Chips {
         { actions.onAutoShutter(!state.autoShutter) },
         { Text(stringResource(R.string.option_auto_shutter)) },
     )
+    state.chatGpt?.let { ChatGptChips(it, actions.onAskChatGpt) }
 }
 
 @Composable

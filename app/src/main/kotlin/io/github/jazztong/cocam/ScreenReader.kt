@@ -30,6 +30,9 @@ class ScreenReader(
     /** Called on a background thread. */
     private val onAdvice: (ScreenAdvice) -> Unit,
 ) {
+    /** What the camera app showed last. */
+    @Volatile var picture: Bitmap? = null
+        private set
     val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
     @Volatile var displayRotation = 0
@@ -107,6 +110,7 @@ class ScreenReader(
         val w = (area.width * width).roundToInt().coerceAtMost(width - left)
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
+        this.picture = picture
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, 0,
         )

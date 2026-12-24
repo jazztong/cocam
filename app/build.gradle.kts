@@ -46,6 +46,7 @@ android {
 
 dependencies {
     implementation(project(":coach"))
+    implementation(project(":cloud"))
 
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")

@@ -2,6 +2,7 @@ package io.github.jazztong.cocam
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -33,6 +34,7 @@ import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -96,6 +98,24 @@ class ScreenTest {
     private fun assertOpens(uri: Uri) {
         val photo = context.contentResolver.openInputStream(uri).use(BitmapFactory::decodeStream)
         assertTrue("$uri is ${photo?.width}x${photo?.height}", photo != null && photo.width >= 480)
+    }
+
+    @Test
+    fun keepsTheSignInSealed() {
+        SealedVault(context).write("token")
+        assertEquals("token", SealedVault(context).read())
+        val stored = context.getSharedPreferences("chatgpt", Context.MODE_PRIVATE).all.values.joinToString()
+        assertFalse("token" in stored)
+        SealedVault(context).write("{}")
+    }
+
+    @Test
+    fun explainsChatGpt() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            device.wait(Until.findObject(By.text("Connect ChatGPT")), 20_000).click()
+            assertNotNull(device.wait(Until.findObject(By.text("Continue with ChatGPT")), 10_000))
+            saveScreenshot("chatgpt")
+        }
     }
 
     @Test

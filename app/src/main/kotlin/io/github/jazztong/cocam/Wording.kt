@@ -69,7 +69,7 @@ val Posture.label
         Posture.HAND_TO_CHIN -> R.string.posture_chin
     }
 
-/** A second, quieter line: bad light first, then the reason for the move or a pose to suggest. */
+/** A second, quieter line: bad light first, then the reason for the move, a pose to suggest or ChatGPT's tip. */
 fun Resources.detail(advice: Advice): String? {
     when (advice.lightTip) {
         LightTip.BACKLIT -> return getString(R.string.tip_backlit)
@@ -88,9 +88,9 @@ fun Resources.detail(advice: Advice): String? {
         Move.SHOOT -> when (advice.shot) {
             Shot.CLOSE_UP -> R.string.pose_close
             Shot.GROUP -> R.string.pose_group
-            else -> return null
+            else -> return advice.tip
         }
-        else -> return null
+        else -> return advice.tip
     }
     return getString(id)
 }

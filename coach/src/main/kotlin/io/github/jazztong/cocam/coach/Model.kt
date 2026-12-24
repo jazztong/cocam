@@ -101,6 +101,7 @@ data class Advice(
     val target: Box? = null,
     val pose: PoseMatch? = null,
     val posture: Posture? = null,
+    val tip: String? = null,
 ) {
     val ready get() = instruction.move == Move.SHOOT
 }

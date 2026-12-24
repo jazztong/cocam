@@ -7,6 +7,7 @@ import io.github.jazztong.cocam.coach.Director
 import io.github.jazztong.cocam.coach.Frame
 import io.github.jazztong.cocam.coach.Light
 import io.github.jazztong.cocam.coach.Plan
+import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.Tilt
 import io.github.jazztong.cocam.coach.focalOverHeight
@@ -28,12 +29,29 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     private var plan = Plan()
     private var last: Advice? = null
 
+    /** A plan from outside, with the scene this phone saw when it arrived. */
+    private class Outside(val plan: Plan) {
+        var scene: Scene? = null
+    }
+
+    @Volatile private var outside: Outside? = null
+
+    /** Follows this plan until the camera points at another kind of place. */
+    fun follow(plan: Plan) {
+        poseTurn = 0
+        outside = Outside(plan)
+    }
+
     fun advise(
         people: People, picture: Brightness, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
     ): Advice {
         people.labels?.let {
             val visible = people.body != null || people.faces.isNotEmpty()
             plan = director.plan(it, picture, visible, if (drawsOnPicture) last?.target else null)
+        }
+        outside?.let {
+            val since = it.scene ?: plan.scene.also { now -> it.scene = now }
+            if (since != plan.scene) outside = null
         }
         val frame = Frame(
             timeMs = timeMs,
@@ -47,6 +65,6 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             zoom = zoom,
             maxZoom = maxZoom,
         )
-        return coach.advise(frame, shot, plan, poseTurn).also { last = it }
+        return coach.advise(frame, shot, outside?.plan ?: plan, poseTurn).also { last = it }
     }
 }
