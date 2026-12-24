@@ -101,14 +101,19 @@ class ChatGpt private constructor(private val context: Context) {
         report()
     }
 
-    /** Sends one small copy of the picture and lets the answer lead the guide. */
-    fun ask(picture: Bitmap?, guide: Guide) {
+    /**
+     * Sends one small copy of the picture and lets the answer lead the guide.
+     *
+     * @param onPlan called on the main thread when the guide follows the answer
+     */
+    fun ask(picture: Bitmap?, guide: Guide, onPlan: () -> Unit) {
         if (picture == null || asking) return
         asking = true
         val aim = guide.aim
         worker.execute {
             try {
                 guide.follow(adviser.plan(small(picture)), aim)
+                main.post(onPlan)
             } catch (e: CloudException) {
                 explain(e)
             } catch (e: IOException) {

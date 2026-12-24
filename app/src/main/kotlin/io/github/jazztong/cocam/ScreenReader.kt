@@ -47,6 +47,9 @@ class ScreenReader(
         Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
     }
 
+    /** Set while something of this app covers the camera's picture. */
+    @Volatile var paused = false
+
     val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
     @Volatile var displayRotation = 0
@@ -105,7 +108,7 @@ class ScreenReader(
         if (closed || source !== reader) return
         val image = source.acquireLatestImage() ?: return
         val now = System.nanoTime() / 1_000_000
-        if (detecting || now - lastMs < MIN_INTERVAL_MS) {
+        if (paused || detecting || now - lastMs < MIN_INTERVAL_MS) {
             image.close()
             return
         }

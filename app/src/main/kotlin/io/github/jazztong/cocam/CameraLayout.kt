@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -88,6 +90,7 @@ class CameraActions(
     val onShutter: () -> Unit = {},
     val onSmartGuide: () -> Unit = {},
     val onAskChatGpt: () -> Unit = {},
+    val onSample: () -> Unit = {},
     val onOpenPhoto: () -> Unit = {},
 )
 
@@ -117,7 +120,14 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
             Column(Modifier.fillMaxSize()) {
                 InstructionCard(state, Modifier.padding(horizontal = 8.dp), compact = true)
                 Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp), Alignment.Center) {
-                    Picture(state, actions, { Zooms(state, actions, compact = true) }, preview)
+                    Picture(
+                        state, actions,
+                        {
+                            Zooms(state, actions, compact = true)
+                            SampleButton(actions, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
+                        },
+                        preview,
+                    )
                     if (more) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -142,7 +152,7 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
 
 @Composable
 private fun Picture(
-    state: CameraState, actions: CameraActions, controls: @Composable () -> Unit = {}, preview: @Composable () -> Unit,
+    state: CameraState, actions: CameraActions, controls: @Composable BoxScope.() -> Unit = {}, preview: @Composable () -> Unit,
 ) {
     val zoom by rememberUpdatedState(state.zoom)
     val onZoom by rememberUpdatedState(actions.onZoom)
@@ -238,10 +248,20 @@ private fun Shots(state: CameraState, actions: CameraActions) = Chips {
 private fun NextPose(actions: CameraActions) =
     AssistChip(actions.onNextPose, { Text(stringResource(R.string.next_pose)) })
 
+@Composable
+private fun SampleButton(actions: CameraActions, modifier: Modifier) = Box(
+    modifier.height(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
+        .clickable(role = Role.Button, onClick = actions.onSample).padding(horizontal = 12.dp),
+    Alignment.Center,
+) { Text(stringResource(R.string.sample), color = Color.White, fontSize = 14.sp) }
+
 /** @param everything false when the ones used most are shown elsewhere */
 @Composable
 private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips {
-    if (everything) NextPose(actions)
+    if (everything) {
+        NextPose(actions)
+        AssistChip(actions.onSample, { Text(stringResource(R.string.sample)) })
+    }
     FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
     FilterChip(
         state.autoShutter,

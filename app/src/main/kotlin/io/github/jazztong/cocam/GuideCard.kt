@@ -83,6 +83,7 @@ fun GuideCard(
     settings: CameraSettings,
     chatGpt: ChatGpt,
     onAsk: () -> Unit,
+    onSample: () -> Unit,
     onDrag: (Float) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -110,6 +111,7 @@ fun GuideCard(
             onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])
         }
     }
+    val sample = @Composable { CardButton("🖼", stringResource(R.string.sample_show), onSample) }
     val close = @Composable { CardButton("✕", stringResource(R.string.guide_stop), onClose) }
 
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
@@ -130,7 +132,10 @@ fun GuideCard(
                     plan()
                     zoomed()
                 }
-                close()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    close()
+                    sample()
+                }
             }
         } else {
             Column(
@@ -147,7 +152,10 @@ fun GuideCard(
                     plan()
                     zoomed()
                 }
-                close()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sample()
+                    close()
+                }
             }
         }
     }

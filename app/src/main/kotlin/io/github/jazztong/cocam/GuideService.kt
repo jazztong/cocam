@@ -20,6 +20,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,6 +55,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var reader: ScreenReader? = null
     private var guide: View? = null
     private var card: View? = null
+    private var sample: View? = null
     private var screenHeight = 0
 
     private var seen by mutableStateOf<ScreenAdvice?>(null)
@@ -120,6 +122,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
 
     /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
     private fun operate(operator: Operator) {
+        if (reader?.paused != false) return
         val control = CameraControl.running ?: return
         val look = control.look() ?: return
         val panel = Panel.read(look.controls)
@@ -154,9 +157,11 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         reader = null
         projection?.stop()
         projection = null
-        listOfNotNull(guide, card).forEach(windows::removeView)
+        main.removeCallbacksAndMessages(SAMPLE)
+        listOfNotNull(guide, card, sample).forEach(windows::removeView)
         guide = null
         card = null
+        sample = null
         seen = null
     }
 
@@ -205,7 +210,15 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     onToggle = if (CameraControl.running == null) null else ({ automatic = !automatic }),
                 ),
                 chatGpt = ChatGpt.get(this),
-                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture(), it.guide) } },
+                onAsk = {
+                    reader?.let {
+                        ChatGpt.get(this).ask(it.picture(), it.guide) {
+                            // The guide needs a few pictures to follow the new plan.
+                            main.postDelayed(::showSample, SAMPLE, SETTLE_MS)
+                        }
+                    }
+                },
+                onSample = ::showSample,
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
                     cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
@@ -218,6 +231,45 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cover(cardParams.y) }
             windows.addView(it, cardParams)
         }
+    }
+
+    /** Hides the guide for a moment, to get a clean picture of the scene, and shows what it could become. */
+    private fun showSample() {
+        val reader = reader ?: return
+        if (sample != null || reader.paused) return
+        val windowsNow = listOfNotNull(guide, card)
+        windowsNow.forEach { it.visibility = View.INVISIBLE }
+        main.postDelayed({
+            reader.paused = true
+            val from = seen
+            val picture = reader.picture()
+            Thread {
+                val photo = if (from == null || picture == null) null else samplePhoto(picture, from.advice)
+                main.post {
+                    windowsNow.forEach { it.visibility = View.VISIBLE }
+                    // The guide may have been stopped in the meantime.
+                    if (this.reader !== reader) return@post
+                    if (photo == null || from == null) {
+                        reader.paused = false
+                        Toast.makeText(this, R.string.sample_nothing, Toast.LENGTH_LONG).show()
+                    } else {
+                        open(Sample(photo, from.advice, from.turn), reader)
+                    }
+                }
+            }.start()
+        }, SAMPLE, CLEAN_MS)
+    }
+
+    private fun open(shown: Sample, reader: ScreenReader) {
+        val params = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            .apply { height = WindowManager.LayoutParams.MATCH_PARENT }
+        sample = compose {
+            SampleScreen(shown) {
+                sample?.let(windows::removeView)
+                sample = null
+                reader.paused = false
+            }
+        }.also { windows.addView(it, params) }
     }
 
     /** Tells the reader which rows of the screen the card hides. */
@@ -267,6 +319,12 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private const val EXTRA_CONSENT = "consent"
         private const val CHANNEL = "guide"
         private const val NOTIFICATION_ID = 1
+
+        /** Marks delayed work for the sample photo. */
+        private val SAMPLE = Any()
+
+        /** Until the copy of the screen no longer has the guide on it. */
+        private const val CLEAN_MS = 500L
 
         /** Leaves the card inside the black bar that most camera apps have above their picture. */
         private const val CARD_TOP_DP = 34

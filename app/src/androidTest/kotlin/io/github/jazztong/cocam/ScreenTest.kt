@@ -149,7 +149,7 @@ class ScreenTest {
                             )
                             ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
                             Box(Modifier.offset(y = 34.dp)) {
-                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, {}, {})
+                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, {}, {}, {})
                             }
                         }
                     }
@@ -157,6 +157,35 @@ class ScreenTest {
                 Thread.sleep(1_500)
                 saveScreenshot("sideways_$turn")
             }
+        }
+    }
+
+    /** Someone is in the picture, and a sample person takes their place. */
+    @Test
+    fun previewsThePhoto() {
+        val photo = testPhoto()
+        val people = detectPeople(photo)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            for (shot in listOf(Shot.HALF_BODY, Shot.FULL_BODY)) {
+                val advice = coachPhoto(people, photo.width.toFloat() / photo.height, shot)
+                val sample = Sample(samplePhoto(photo, advice)!!, advice)
+                scenario.onActivity { it.setContent { CoCamTheme { SampleScreen(sample) {} } } }
+                Thread.sleep(1_500)
+                saveScreenshot("sample_${shot.name.lowercase()}")
+            }
+        }
+    }
+
+    @Test
+    fun opensThePreview() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertNotNull(device.wait(Until.findObject(By.text("Ask them to stand here")), 20_000))
+            device.findObject(By.text("Preview")).click()
+            val back = device.wait(Until.findObject(By.text("Tap to go back")), 10_000)
+            assertNotNull("preview opens", back)
+            saveScreenshot("sample_camera")
+            back.click()
+            assertTrue("preview closes", device.wait(Until.gone(By.text("Tap to go back")), 10_000))
         }
     }
 

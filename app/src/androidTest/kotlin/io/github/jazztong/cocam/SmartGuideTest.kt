@@ -119,6 +119,12 @@ class SmartGuideTest {
                 assertTrue("still invites, but says $cardTexts", cardSays("Ask them to stand here", 0))
             }
             saveScreenshot("guide_over_empty")
+            device.findObject(By.desc("Preview the photo")).click()
+            assertTrue("previews, but says $cardTexts", cardSays("Tap to go back", 10))
+            Thread.sleep(1_000)
+            saveScreenshot("guide_sample")
+            device.findObject(By.text("Tap to go back")).click()
+            assertTrue("guides again, but says $cardTexts", cardSays("Ask them to stand here", 10))
             device.findObject(By.desc("Stop guide")).click()
             assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))
         }

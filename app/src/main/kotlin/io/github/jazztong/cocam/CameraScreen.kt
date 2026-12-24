@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,7 +28,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.jazztong.cocam.coach.Shot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CameraScreen() {
@@ -71,11 +77,12 @@ fun CameraScreen() {
 
     val chatGpt = remember { ChatGpt.get(context) }
     val startGuide = rememberGuideStarter()
+    var sample by remember { mutableStateOf<Sample?>(null) }
     val advice = session.advice
     val move = advice?.instruction?.move
     val ready = advice?.ready == true
-    LaunchedEffect(ready, autoShutter) {
-        if (!ready) return@LaunchedEffect
+    LaunchedEffect(ready, autoShutter, sample == null) {
+        if (!ready || sample != null) return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (autoShutter) {
             // Long enough for everyone to settle; moving away cancels it.
@@ -98,6 +105,18 @@ fun CameraScreen() {
         while (true) {
             session.advice?.let { voice.say(resources.instruction(it)) }
             delay(6000)
+        }
+    }
+
+    val scope = rememberCoroutineScope()
+    val showSample: () -> Unit = {
+        val picture = previewView.bitmap
+        val now = session.advice
+        scope.launch {
+            val photo = if (picture == null || now == null) null
+            else withContext(Dispatchers.Default) { samplePhoto(picture, now) }
+            if (photo != null && now != null) sample = Sample(photo, now)
+            else Toast.makeText(context, R.string.sample_nothing, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -130,13 +149,27 @@ fun CameraScreen() {
             onSmartGuide = startGuide,
             onAskChatGpt = {
                 shot = Shot.AUTO
-                chatGpt.ask(previewView.bitmap, session.guide)
+                chatGpt.ask(previewView.bitmap, session.guide) {
+                    scope.launch {
+                        // The guide needs a few pictures to follow the new plan.
+                        delay(SETTLE_MS)
+                        showSample()
+                    }
+                }
             },
+            onSample = showSample,
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },
     )
+    sample?.let {
+        BackHandler { sample = null }
+        SampleScreen(it) { sample = null }
+    }
 }
+
+/** How long the guide takes to follow a new plan. */
+const val SETTLE_MS = 900L
 
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {
