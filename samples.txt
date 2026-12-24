@@ -1,0 +1,17 @@
+empty_beach.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_coast.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_forest.jpg GARDEN VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_garden_by_the_sea.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_mountain.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_ruins.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_shore.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_square_with_a_crowd.jpg CITY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+empty_sunset.jpg SCENERY VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+group_sofa.jpg INDOOR GROUP PHOTO STEP_BACK subject=0.27,0.27,0.82,0.53 target=0.29,0.24,0.71,0.44 with=null null
+other_child.jpg GARDEN VIEW PHOTO AIM_DOWN subject=null target=null with=null null
+other_kitchen.jpg INDOOR UPPER_BODY PORTRAIT STEP_CLOSER subject=0.52,0.46,0.64,0.82 target=0.23,0.28,0.43,0.84 with=null null
+other_living_room.jpg INDOOR GROUP PHOTO AIM_LEFT subject=0.07,0.05,0.80,0.50 target=0.16,0.13,0.84,0.55 with=null null
+other_night.jpg SCENERY SCENIC NIGHT STEP_CLOSER subject=0.64,0.40,0.75,0.75 target=0.58,0.40,0.75,0.93 with=null null
+person_kitchen.jpg INDOOR HALF_BODY PORTRAIT ZOOM_IN subject=0.03,0.16,0.40,1.21 target=0.18,0.10,0.49,1.00 with=null ARMS_CROSSED
+person_phone.jpg CITY CLOSE_UP PORTRAIT ZOOM_IN subject=0.00,0.24,0.79,1.23 target=0.14,0.10,0.86,1.00 with=null null
+person_suit.jpg MEAL CLOSE_UP PORTRAIT ZOOM_IN subject=-0.05,0.11,0.78,0.86 target=0.00,0.10,1.00,1.00 with=null null
