@@ -6,6 +6,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import io.github.jazztong.cocam.cloud.Codex
 import io.github.jazztong.cocam.cloud.CodexException
 import io.github.jazztong.cocam.cloud.Trouble
@@ -43,7 +44,21 @@ class PicturesTest {
     @After
     fun clear() {
         openAi.close()
+        saveFacts()
         home.deleteRecursively()
+    }
+
+    /** What decides whether Android runs a program, for when it does not. */
+    private fun saveFacts() {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val device = UiDevice.getInstance(instrumentation)
+        val facts = listOf(
+            "getprop ro.product.cpu.abilist", "getprop ro.dalvik.vm.native.bridge", "getprop ro.enable.native.bridge.exec",
+            "ls -l /proc/sys/fs/binfmt_misc", "ls -lZ ${context.applicationInfo.nativeLibraryDir}",
+            "logcat -d -v brief -t 2000 -e type=1326|avc:.*codex|libcodex|ndk_translation|berberis",
+        ).joinToString("\n") { "$ $it\n${device.executeShellCommand(it)}" }
+        File(folder).mkdirs()
+        File(folder, "codex.txt").writeText(facts)
     }
 
     private fun png(picture: Bitmap) =
