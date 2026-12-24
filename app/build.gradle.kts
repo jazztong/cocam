@@ -1,3 +1,5 @@
+import java.net.URI
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Base64
 import javax.inject.Inject
@@ -73,7 +75,7 @@ abstract class DownloadCodex : DefaultTask() {
     fun download() {
         val file = archive.get().asFile
         val digest = MessageDigest.getInstance("SHA-512")
-        java.security.DigestInputStream(uri(address.get()).toURL().openStream(), digest).use { input ->
+        DigestInputStream(URI(address.get()).toURL().openStream(), digest).use { input ->
             file.outputStream().use(input::copyTo)
         }
         val found = Base64.getEncoder().encodeToString(digest.digest())
@@ -82,8 +84,6 @@ abstract class DownloadCodex : DefaultTask() {
             throw GradleException("${address.get()} is not the expected file")
         }
     }
-
-    private fun uri(text: String) = java.net.URI(text)
 }
 
 /** Names the program like a library, because those are the only files that Android installs as programs. */
