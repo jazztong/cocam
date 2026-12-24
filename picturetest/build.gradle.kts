@@ -62,7 +62,8 @@ android {
 
 dependencies {
     // The build for Qualcomm chips only runs on phones, so the emulator gets the ordinary one.
-    val onnx = "1.29.0"
+    // Version 1.29.0 needs minutes for a step that takes 1.28.0 seconds.
+    val onnx = "1.28.0"
     releaseImplementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:$onnx")
     debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:$onnx")
 
