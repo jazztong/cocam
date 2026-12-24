@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :coach:test :app:lintRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
+      - run: cp app/build/outputs/apk/release/app-release.apk cocam.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cocam-apk
+          path: cocam.apk
+
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+      - name: Show failed tests
+        if: failure()
+        run: grep -rh -A12 "<failure" app/build/outputs/androidTest-results/connected || true
+      # The README shows these, so they always match the app.
+      - name: Publish screenshots
+        if: always() && !github.event.pull_request.head.repo.fork
+        run: |
+          mkdir /tmp/screenshots
+          find app/build/outputs/connected_android_test_additional_output -name '*.png' -exec cp {} /tmp/screenshots \;
+          cd /tmp/screenshots
+          ls *.png || exit 0
+          git init -q -b screenshots
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: device-test
+          path: |
+            app/build/outputs/connected_android_test_additional_output
+            app/build/reports/androidTests
+
+  # Every merge to master becomes a release that can be opened straight from the phone.
+  release:
+    if: github.event_name == 'push'
+    needs: [build, device]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cocam-apk
+      - run: gh release create "v0.1.${{ github.run_number }}" cocam.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The newest pull request build, always at the same address, to try on a phone before merging.
+  preview:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOTES: Test build of pull request ${{ github.event.number }} at ${{ github.event.pull_request.head.sha }}.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cocam-apk
+      - run: |
+          gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --title Preview --notes "$NOTES"
+          gh release edit preview --notes "$NOTES"
+          gh release upload preview cocam.apk --clobber
