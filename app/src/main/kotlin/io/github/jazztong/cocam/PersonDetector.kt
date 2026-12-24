@@ -120,7 +120,23 @@ class PersonDetector(private val executor: Executor) : Closeable {
             ankle = ankles.maxByOrNull { it.y },
             left = sides[0],
             right = sides[1],
+            whole = isWhole(pose, height),
         )
+    }
+
+    /** Every part from head to feet is clearly there and in its place, which a coat or a car door never manages. */
+    private fun isWhole(pose: Pose, height: Float): Boolean {
+        val parts = listOf(
+            PoseLandmark.LEFT_EYE to PoseLandmark.RIGHT_EYE, PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
+            PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP, PoseLandmark.LEFT_KNEE to PoseLandmark.RIGHT_KNEE,
+            PoseLandmark.LEFT_ANKLE to PoseLandmark.RIGHT_ANKLE,
+        ).map { (left, right) ->
+            val a = pose.getPoseLandmark(left) ?: return false
+            val b = pose.getPoseLandmark(right) ?: return false
+            if (minOf(a.inFrameLikelihood, b.inFrameLikelihood) < 0.97f) return false
+            (a.position.y + b.position.y) / 2 / height
+        }
+        return parts.zipWithNext().all { (upper, lower) -> upper < lower } && parts.last() - parts.first() > 0.4f
     }
 
     private companion object {

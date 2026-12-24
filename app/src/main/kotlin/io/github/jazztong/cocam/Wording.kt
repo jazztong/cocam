@@ -9,6 +9,7 @@ import io.github.jazztong.cocam.coach.Move
 import io.github.jazztong.cocam.coach.Posture
 import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
+import io.github.jazztong.cocam.coach.Thing
 import kotlin.math.roundToInt
 
 fun Resources.instruction(advice: Advice): String {
@@ -49,7 +50,12 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Scene.PLAIN -> null
     },
     when (advice.shot) {
-        Shot.VIEW -> R.string.plan_view
+        Shot.VIEW -> when (advice.thing) {
+            Thing.FOOD -> R.string.plan_food
+            Thing.FLOWER -> R.string.plan_flower
+            Thing.PET -> R.string.plan_pet
+            null -> R.string.plan_view
+        }
         Shot.SCENIC -> R.string.plan_scenic
         Shot.FULL_BODY -> R.string.plan_full
         Shot.UPPER_BODY -> R.string.plan_upper
@@ -90,12 +96,26 @@ fun Resources.detail(advice: Advice): String? {
         null -> Unit
     }
     if (advice.shot == Shot.VIEW) {
-        return when (advice.instruction.move) {
-            Move.AIM_UP -> getString(R.string.why_sky)
-            Move.AIM_DOWN -> getString(R.string.why_land)
-            Move.ZOOM_IN -> getString(R.string.why_sun_zoom)
-            else -> advice.tip ?: if (advice.sunset) getString(if (advice.ready) R.string.tip_sun else R.string.why_sun) else null
+        val id = when (advice.instruction.move) {
+            Move.AIM_UP, Move.AIM_DOWN -> when {
+                advice.skyFirst == null -> R.string.why_walls
+                advice.instruction.move == Move.AIM_UP -> R.string.why_sky
+                else -> R.string.why_land
+            }
+            Move.ZOOM_IN -> if (advice.sunset) R.string.why_sun_zoom else R.string.why_thing_zoom
+            else -> when {
+                advice.tip != null -> return advice.tip
+                advice.sunset -> if (advice.ready) R.string.tip_sun else R.string.why_sun
+                advice.dark -> R.string.tip_hold_still
+                else -> when (advice.thing) {
+                    Thing.FOOD -> R.string.tip_food
+                    Thing.FLOWER -> R.string.tip_flower
+                    Thing.PET -> R.string.tip_pet
+                    null -> return null
+                }
+            }
         }
+        return getString(id)
     }
     val id = when (advice.instruction.move) {
         Move.ZOOM_IN -> R.string.why_zoom

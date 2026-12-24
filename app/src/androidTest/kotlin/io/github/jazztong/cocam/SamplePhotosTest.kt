@@ -13,8 +13,11 @@ import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
+import io.github.jazztong.cocam.coach.CameraMode
+import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.Sunset
+import io.github.jazztong.cocam.coach.Thing
 import io.github.jazztong.cocam.coach.Tilt
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -83,6 +86,7 @@ class SamplePhotosTest {
     private fun names() = assets.list("samples").orEmpty().sorted().also { assumeTrue("no sample photos", it.isNotEmpty()) }
 
     private fun faults(name: String, photo: Bitmap, advice: Advice): List<String> {
+        fun wrongly(what: String, now: Any?, wanted: Any?) = "$name $what is $now, not $wanted".takeIf { now != wanted }
         val right = when (name.substringBefore('_')) {
             "empty" -> advice.shot == Shot.VIEW && advice.withPerson == null
             "person" -> advice.subject != null && advice.shot != Shot.GROUP
@@ -92,13 +96,17 @@ class SamplePhotosTest {
         return listOfNotNull(
             describe(name, advice).takeIf { !right },
             "$name sunset=${advice.sunset}".takeIf { advice.shot == Shot.VIEW && advice.sunset != ("sunset" in name) },
+            if ("night" in name) wrongly("mode", advice.mode, CameraMode.NIGHT) else null,
+            scenes[name.removeSuffix(".jpg")]?.let { wrongly("scene", advice.scene, it) },
+            if (name.startsWith("empty")) wrongly("thing", advice.thing, things[name.removeSuffix(".jpg")]) else null,
+            "$name poses someone who looks away".takeIf { name.startsWith("back") && (advice.subject == null || !advice.candid) },
             "$name has no preview".takeIf { samplePhoto(photo, advice) == null },
         )
     }
 
     private fun describe(name: String, advice: Advice) =
         "$name ${advice.scene} ${advice.shot} ${advice.mode} ${advice.instruction.move} " +
-            "light=${advice.lightTip} candid=${advice.candid} sunset=${advice.sunset} zoom=${advice.zoom} " +
+            "light=${advice.lightTip} thing=${advice.thing} candid=${advice.candid} sunset=${advice.sunset} zoom=${advice.zoom} " +
             "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
             "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture}"
 
@@ -160,6 +168,19 @@ class SamplePhotosTest {
         return Brightness.fromLuma(ByteBuffer.wrap(green), photo.width, photo.height, photo.width, 1, 0)
     }
     private companion object {
+        val scenes = mapOf(
+            "empty_beach" to Scene.SCENERY, "empty_mountain" to Scene.SCENERY, "empty_jetty" to Scene.SCENERY,
+            "empty_road" to Scene.CITY, "empty_church" to Scene.CITY, "empty_avenue" to Scene.CITY,
+            "empty_forest" to Scene.GARDEN, "empty_sunflower" to Scene.GARDEN,
+            "empty_bedroom" to Scene.INDOOR, "empty_kitchen" to Scene.INDOOR, "empty_corridor" to Scene.INDOOR,
+            "empty_lobby" to Scene.INDOOR, "empty_dark_classroom" to Scene.INDOOR,
+            "empty_cake" to Scene.MEAL, "empty_melon" to Scene.MEAL,
+        )
+        val things = mapOf(
+            "empty_cake" to Thing.FOOD, "empty_melon" to Thing.FOOD, "empty_two_fruits" to Thing.FOOD,
+            "empty_pink_flowers" to Thing.FLOWER, "empty_sunflower" to Thing.FLOWER, "empty_sunflower_field" to Thing.FLOWER,
+            "empty_dog_face" to Thing.PET, "empty_dog_and_bike" to Thing.PET,
+        )
         const val LOOKS = 6
         const val ROUNDS = 25
         const val ROUND_MS = 150L

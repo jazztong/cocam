@@ -45,6 +45,12 @@
     <string name="why_land">More ground, less sky</string>
     <string name="why_sun">Put the sun on a line</string>
     <string name="why_sun_zoom">Makes the sun bigger</string>
+    <string name="why_walls">Phone upright, so the walls stay straight</string>
+    <string name="why_thing_zoom">Step back and zoom, it keeps its shape</string>
+    <string name="tip_hold_still">It is dark. Lean on something and hold still</string>
+    <string name="tip_food">Straight from above, or from the seat</string>
+    <string name="tip_flower">Go down to its height</string>
+    <string name="tip_pet">Go down to its eyes</string>
     <string name="tip_sun">Tap the sun: richer color</string>
     <string name="why_height_full">Waist height keeps their legs long</string>
     <string name="why_height_half">Hold it level with their chest</string>
@@ -61,6 +67,9 @@
     <string name="scene_indoor">Indoors</string>
     <string name="scene_meal">Meal</string>
     <string name="plan_view">The view alone</string>
+    <string name="plan_food">Food</string>
+    <string name="plan_flower">Flower</string>
+    <string name="plan_pet">Pet</string>
     <string name="plan_scenic">Person with the view</string>
     <string name="plan_full">Full body</string>
     <string name="plan_upper">Upper body</string>

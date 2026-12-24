@@ -31,13 +31,17 @@ class Coach {
     private val legsHidden = Latch()
     private val sitting = Latch()
     private val busy = Latch()
+    private val dark = Latch()
 
     /**
      * @param shot AUTO to follow the plan and the size of the person, and to frame the place while nobody is there
      * @param poseTurn how often another posture was asked for
      */
     fun advise(frame: Frame, shot: Shot = Shot.AUTO, plan: Plan = Plan(), poseTurn: Int = 0): Advice {
-        return advised(frame, shot, besideTheSun(plan, frame), poseTurn)
+        val light = frame.brightness ?: frame.light?.scene
+        // Night mode takes the color out of a sunset.
+        val isDark = dark.follow(light != null && light < (if (dark.value) 60 else 50) && frame.sunset == null, frame.timeMs)
+        return advised(frame, shot, besideTheSun(plan, frame), poseTurn).copy(dark = isDark)
     }
 
     /** Nobody should stand in front of the sun, unless a plan from outside wants that. */
@@ -69,7 +73,8 @@ class Coach {
 
         // Someone who looks well past the camera is busy with something, and should not be made to pose.
         val yaw = person?.let { near.faces.minByOrNull { face -> abs(face.box.centerX - it.eye.x) } }?.yawDeg
-        val candid = person != null && busy.follow(yaw?.let { abs(it) > CANDID_YAW } ?: busy.value, frame.timeMs)
+        val turnedAway = if (frame.body?.whole == true) true else busy.value
+        val candid = person != null && busy.follow(yaw?.let { abs(it) > CANDID_YAW } ?: turnedAway, frame.timeMs)
         val subject = if (group != null) {
             groupSubject(group, frame)
         } else {
@@ -83,7 +88,7 @@ class Coach {
         val match = posture?.let { if (actual != null) judge.judge(it.pose, actual) else PoseMatch(it.pose, emptyMap()) }
         judgeAs(subject.shot)
         val next = evaluate(subject, frame, match, actual, candid)
-        val tip = lightTip(frame.light)
+        val tip = lightTip(frame.light, dark.value)
         if (tip == null) passed += Check.LIGHT else passed -= Check.LIGHT
         score.rate(Check.LIGHT, if (tip == null) 1f else 0f)
         return Advice(
@@ -141,7 +146,8 @@ class Coach {
 
     /**
      * The place alone: level, the horizon on a third of the picture and the main sight on another. A sunset gets more
-     * sky than land, and a closer look, because the sun is small and the land in front of it dark and empty.
+     * sky than land, and a closer look, because the sun is small and the land in front of it dark and empty. In a room
+     * the phone stays upright, or the walls lean. Food, flowers and pets go in the middle, from a step back.
      */
     private fun view(frame: Frame, plan: Plan): Advice {
         passed.clear()
@@ -155,12 +161,15 @@ class Coach {
         val horizon = sunset?.horizonY ?: horizonY(frame)
         if (horizon < 0.44f) highHorizon = true else if (horizon > 0.56f) highHorizon = false
         val skyFirst = plan.skyFirst ?: if (sunset != null) true else !highHorizon
-        val wantedZoom = 2f.takeIf { sunset != null && frame.maxZoom >= it }
+        val thing = plan.thing.takeIf { sunset == null }
+        val inRoom = plan.scene == Scene.INDOOR && plan.skyFirst == null && sunset == null
+        val wantedZoom = 2f.takeIf { (sunset != null || thing != null) && frame.maxZoom >= it }
         val closer = if (wantedZoom != null && frame.zoomKnown && frame.zoom < wantedZoom * 0.9f) wantedZoom else null
         val size = if (closer != null) (frame.zoom / closer).coerceAtLeast(0.3f) else 1f
         // Among buildings or mountains the horizon is out of sight, and then it does not matter.
-        val inSight = horizon in -0.1f..1.1f
-        val top = if (inSight) horizon - size * (if (skyFirst) 2f / 3 else 1f / 3) else (1 - size) / 2
+        val inSight = horizon in -0.1f..1.1f && thing == null
+        val share = if (inRoom) 0.5f else if (skyFirst) 2f / 3 else 1f / 3
+        val top = if (inSight) horizon - size * share else (1 - size) / 2
         val sunSide = when {
             plan.shot != null || sunset == null -> plan.sideX
             sunOnRight == true -> 2f / 3
@@ -192,7 +201,8 @@ class Coach {
             view = Box(left, top, left + size, top + size),
             zoom = wantedZoom,
             sunset = sunset != null,
-            skyFirst = skyFirst.takeIf { inSight },
+            skyFirst = skyFirst.takeIf { inSight && !inRoom },
+            thing = thing,
             score = score.read(ready = next == Move.SHOOT),
         )
     }
@@ -343,6 +353,7 @@ class Coach {
         left = b.left?.let { blend(a.left ?: it, it) },
         right = b.right?.let { blend(a.right ?: it, it) },
         faceHeight = b.faceHeight?.let { blend(a.faceHeight ?: it, it) } ?: a.faceHeight,
+        whole = b.whole,
     )
 
     private fun blend(a: Side, b: Side): Side {
@@ -449,9 +460,10 @@ class Coach {
         return 0.5f + frame.focal * tan(pitch)
     }
 
-    private fun lightTip(light: Light?): LightTip? = when {
+    private fun lightTip(light: Light?, dark: Boolean): LightTip? = when {
         light == null -> null
-        light.scene < 35 -> LightTip.TOO_DARK
+        // At night a lamp can still light the face.
+        dark && light.face < 70 -> LightTip.TOO_DARK
         // Compared with the scene, not judged alone, so darker skin is not reported as bad light.
         light.face < 80 && light.scene - light.face > 60 -> LightTip.BACKLIT
         else -> null

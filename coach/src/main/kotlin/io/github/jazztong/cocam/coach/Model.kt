@@ -18,6 +18,7 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
  * @param ankle the lower ankle, null when the feet are not reliably visible
  * @param left the limbs on the left of the screen
  * @param faceHeight null when no face belongs to this body
+ * @param whole clearly a person from head to feet, even when the face is turned away
  */
 data class Body(
     val eye: Pt,
@@ -28,6 +29,7 @@ data class Body(
     val left: Side? = null,
     val right: Side? = null,
     val faceHeight: Float? = null,
+    val whole: Boolean = false,
 )
 
 /** @param yawDeg positive when the person looks towards the right side of the frame */
@@ -46,6 +48,7 @@ data class Light(val face: Float, val scene: Float)
  * @param sightX where the main sight of the place is, when known; it may be outside the frame
  * @param sunset seen in this frame, if there is one
  * @param zoomKnown false when the zoom is only assumed, because the camera app does not tell
+ * @param brightness how much light there is, below 50 at night
  */
 data class Frame(
     val timeMs: Long,
@@ -62,6 +65,7 @@ data class Frame(
     val sightX: Float? = null,
     val sunset: Sunset? = null,
     val zoomKnown: Boolean = true,
+    val brightness: Float? = null,
 )
 
 /**
@@ -130,13 +134,17 @@ data class Advice(
     val score: Int? = null,
     /** The sun is low, so the sky counts most. */
     val sunset: Boolean = false,
+    /** What the picture is about when it is not the place. */
+    val thing: Thing? = null,
+    /** There is so little light that the phone needs its night mode. */
+    val dark: Boolean = false,
     /** Whether the sky gets two thirds of the picture, or the land; null when the horizon is not in it. */
     val skyFirst: Boolean? = null,
 ) {
     /** Portrait mode blurs the background, which is only welcome when the picture is about the person. */
     val mode
         get() = when {
-            lightTip == LightTip.TOO_DARK -> CameraMode.NIGHT
+            dark -> CameraMode.NIGHT
             shot == Shot.UPPER_BODY || shot == Shot.HALF_BODY || shot == Shot.CLOSE_UP -> CameraMode.PORTRAIT
             else -> CameraMode.PHOTO
         }

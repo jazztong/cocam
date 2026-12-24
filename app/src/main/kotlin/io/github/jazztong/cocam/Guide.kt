@@ -114,6 +114,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             sightX = outside?.sightDeg?.let { now?.find(it) },
             sunset = sunsets.follow(sunset, timeMs),
             zoomKnown = zoomKnown,
+            brightness = picture.light(),
         )
         val advice = coach.advise(frame, shot, outside?.plan ?: plan, poseTurn)
         last = advice

@@ -25,9 +25,13 @@ data class Sunset(val horizonY: Float, val sunX: Float?) {
             val rows = across.map { y -> across.sumOf { green(it, y) }.toFloat() / SIZE }
             fun drop(y: Int) = ((y - EDGE until y).sumOf { rows[it].toDouble() } - (y until y + EDGE).sumOf { rows[it].toDouble() }) / EDGE
             val edge = (EDGE..SIZE - EDGE).maxBy(::drop)
-            if (drop(edge) < 55) return null
+            // Lower down it is the edge of a table rather than of the land.
+            if (edge > SIZE * 0.85f) return null
+            val contrast = drop(edge) / ((edge - EDGE until edge).sumOf { rows[it].toDouble() } / EDGE)
+            if (drop(edge) < if (contrast > 0.5) 35 else 55) return null
+            // Late, only the part of the sky around the sun is still bright. A weak edge must go all the way.
             val dark = across.count { x -> (1..EDGE).sumOf { green(x, edge - it) - green(x, edge + it - 1) } > 25 * EDGE }
-            if (dark < SIZE * 0.75f) return null
+            if (dark < SIZE * if (contrast > 0.5) 0.58f else if (contrast > 0.45) 0.75f else 0.9f) return null
 
             // By day the sky above it is blue or white.
             val warmest = (maxOf(0, edge - 3 * EDGE)..edge - EDGE).maxOf { top ->

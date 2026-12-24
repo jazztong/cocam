@@ -40,7 +40,7 @@ Distances assume average adult proportions, so treat steps and centimetres as es
 
 These are common portrait conventions written as rules in `Director.kt` and `Pose.kt`. No model was trained on photographs.
 
-With nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. To see where they should stand before that, choose a shot under "More".
+With nobody in view, it frames the place itself: level, with the horizon on a third of the picture. In a room the phone stays upright so that the walls do not lean, and food, flowers and pets go in the middle from a step back. When it is dark, it asks for night mode. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. To see where they should stand before that, choose a shot under "More".
 
 Someone who sits, or whose legs are out of sight, is framed from head to waist with the place around them. When they look away from the camera, busy with something, they are left as they are, with more space on the side they look to.
 

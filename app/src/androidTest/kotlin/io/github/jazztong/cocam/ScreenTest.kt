@@ -205,15 +205,15 @@ class ScreenTest {
                 val read = CountDownLatch(1)
                 DebugLog.read { lines, _, pictures ->
                     val log = lines.joinToString("\n")
-                    kept = Triple(log, pictures.size, pictures.last().caption)
+                    kept = Triple(log, pictures.size, pictures.joinToString("\n") { it.caption })
                     read.countDown()
                 }
                 assertTrue(read.await(10, TimeUnit.SECONDS))
-                val (log, pictures, caption) = kept
+                val (log, pictures, captions) = kept
                 assertTrue("notes the advice: $log", "scene" in log && "own camera" in log)
                 assertFalse("no secrets: $log", "abc123" in log || "example.com" in log)
                 assertTrue("keeps the view too, but has $pictures", pictures >= 2)
-                assertTrue(caption, caption.endsWith("A test photo"))
+                assertTrue(captions, "A test photo" in captions)
                 device.findObject(By.text("Turn off and delete")).click()
                 assertTrue("closes", device.wait(Until.gone(By.text("Turn off and delete")), 10_000))
                 Thread.sleep(500)

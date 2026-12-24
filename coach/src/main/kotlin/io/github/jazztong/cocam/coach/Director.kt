@@ -30,7 +30,8 @@ enum class Scene(
         Shot.HALF_BODY, Placement.THIRDS, listOf(Posture.ARMS_CROSSED, Posture.HANDS_IN_POCKETS),
         setOf(
             "Room", "Bedroom", "Bathroom", "Kitchen", "Desk", "Chair", "Couch", "Loveseat", "Cabinetry", "Shelf",
-            "Curtain", "Television", "Whiteboard", "Cushion", "Lampshade", "Countertop", "Tile", "School",
+            "Curtain", "Television", "Whiteboard", "Cushion", "Lampshade", "Countertop", "Tile", "School", "Museum",
+            "Stairs",
         ),
     ),
     MEAL(
@@ -43,6 +44,13 @@ enum class Scene(
     PLAIN(Shot.FULL_BODY, Placement.CENTER, listOf(Posture.WEIGHT_ON_ONE_LEG, Posture.HAND_ON_HIP), emptySet()),
 }
 
+/** Something that is worth a picture of its own, and has no horizon to care about. */
+enum class Thing(internal val labels: Set<String>) {
+    FOOD(setOf("Food", "Cuisine", "Meal")),
+    FLOWER(setOf("Petal", "Flower")),
+    PET(setOf("Dog", "Cat", "Pet")),
+}
+
 /**
  * How to take this picture.
  *
@@ -52,6 +60,7 @@ enum class Scene(
  * @param natural when the person looks best as they are, without a pose
  * @param tip a direction in words, when someone wiser than this file had one
  * @param skyFirst whether the sky or the land deserves two thirds of a picture of the place, null when unknown
+ * @param thing what the picture is about while nobody is in it, null for the place itself
  * @param sightX where the main sight was in the picture that the plan is based on
  */
 data class Plan(
@@ -64,12 +73,15 @@ data class Plan(
     val sightX: Float? = null,
     val natural: Boolean = false,
     val skyFirst: Boolean? = null,
+    val thing: Thing? = null,
 )
 
 /** Decides on a [Plan] from what the place looks like. Remembers, so the plan does not jump around. */
 class Director {
     private val scores = Scene.entries.associateWith { 0f }.toMutableMap()
     private var scene = Scene.PLAIN
+    private val things = Thing.entries.associateWith { 0f }.toMutableMap()
+    private var thing: Thing? = null
     private var leftDetail: Float? = null
     private var rightDetail = 0f
     private var sideX = 1f / 3
@@ -80,11 +92,21 @@ class Director {
      */
     fun plan(labels: Map<String, Float>, picture: Brightness, personVisible: Boolean, drawn: Box? = null): Plan {
         for (candidate in Scene.entries) {
-            val now = labels.filterKeys(candidate.labels::contains).values.sum()
+            // Rooms are seen as buildings too, so that alone says little.
+            val now = labels.filterKeys(candidate.labels::contains).entries
+                .sumOf { (label, sure) -> if (label == "Building") sure / 2.0 else sure.toDouble() }.toFloat()
             scores[candidate] = scores.getValue(candidate) * 0.75f + now * 0.25f
         }
         val best = scores.maxBy { it.value }
-        if (best.value > 0.4f && best.value > scores.getValue(scene) * 1.3f) scene = best.key
+        if (best.value > 0.3f && best.value > scores.getValue(scene) * 1.3f) scene = best.key
+
+        for (candidate in Thing.entries) {
+            val now = candidate.labels.maxOf { labels[it] ?: 0f }
+            things[candidate] = things.getValue(candidate) * 0.75f + now * 0.25f
+        }
+        val likely = things.maxBy { it.value }
+        if (likely.value > 0.75f) thing = likely.key
+        else if (thing?.let { things.getValue(it) < 0.55f } == true) thing = null
 
         // The person would count as detail, so the background is judged while nobody is in front of it.
         if (!personVisible) {
@@ -99,6 +121,6 @@ class Director {
             if (left > rightDetail * 1.25f) sideX = 2f / 3
             if (rightDetail > left * 1.25f) sideX = 1f / 3
         }
-        return Plan(scene, sideX = sideX)
+        return Plan(scene, sideX = sideX, natural = thing == Thing.PET, thing = thing)
     }
 }
