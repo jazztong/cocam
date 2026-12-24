@@ -65,7 +65,7 @@
     <string name="posture_walking">Walking</string>
     <string name="posture_ankles">Ankles crossed</string>
     <string name="posture_chin">Hand near the chin</string>
-    <string name="pose_natural">Natural</string>
+    <string name="pose_natural">Any</string>
     <string name="next_pose">Next pose</string>
 
     <string name="tip_backlit">Light is behind them. Swap sides or turn them around.</string>
