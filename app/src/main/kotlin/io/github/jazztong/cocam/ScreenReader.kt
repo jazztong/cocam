@@ -13,12 +13,7 @@ import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
-import io.github.jazztong.cocam.coach.Coach
-import io.github.jazztong.cocam.coach.Frame
-import io.github.jazztong.cocam.coach.Light
-import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.Viewfinder
-import io.github.jazztong.cocam.coach.focalOverHeight
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import kotlin.math.max
@@ -31,18 +26,17 @@ data class ScreenAdvice(val advice: Advice, val rollDeg: Float, val area: Box)
 class ScreenReader(
     private val projection: MediaProjection,
     private val tilt: TiltSensor,
-    private val lensMm: Float,
+    lensMm: Float,
     /** Called on a background thread. */
     private val onAdvice: (ScreenAdvice) -> Unit,
 ) {
-    @Volatile var shot = Shot.AUTO
+    val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
     @Volatile var displayRotation = 0
 
     private val thread = HandlerThread("screen-reader").apply { start() }
     private val handler = Handler(thread.looper)
     private val detector = PersonDetector(Executor { handler.post(it) })
-    private val coach = Coach()
 
     // Everything below is only touched on the thread above.
     private var viewfinder = Viewfinder()
@@ -128,22 +122,8 @@ class ScreenReader(
                 return@addOnCompleteListener
             }
             if (!task.isSuccessful) return@addOnCompleteListener
-            val people = task.result
-            val aspect = w.toFloat() / h
-            val frame = Frame(
-                timeMs = time,
-                aspect = aspect,
-                focal = focalOverHeight(lensMm, aspect) * ratio,
-                rollDeg = held.rollDeg,
-                pitchDeg = held.pitchDeg,
-                body = people.body,
-                faces = people.faces,
-                light = people.faces.maxByOrNull { it.box.height }
-                    ?.let { Light(brightness.mean(it.box), brightness.mean()) },
-                zoom = ratio,
-                maxZoom = MAX_ZOOM,
-            )
-            onAdvice(ScreenAdvice(coach.advise(frame, shot), held.rollDeg, area))
+            val advice = guide.advise(task.result, brightness, held, time, w.toFloat() / h, ratio, MAX_ZOOM)
+            onAdvice(ScreenAdvice(advice, held.rollDeg, area))
         }
     }
 

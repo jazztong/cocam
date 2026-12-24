@@ -10,7 +10,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Projects a standing 1.7 m adult through a pinhole camera, so the tests speak in metres and degrees. */
-private data class Scene(
+private data class View(
     val distance: Float,
     val lensHeight: Float,
     val pitch: Float = 0f,
@@ -21,6 +21,7 @@ private data class Scene(
     val yaw: Float = 0f,
     val eyesOpen: Float = 1f,
     val light: Light? = Light(120f, 120f),
+    val pose: Pose? = null,
 ) {
     private val aspect = 3f / 4
     private val focal = focalOverHeight(23f, aspect) * zoom
@@ -38,12 +39,15 @@ private data class Scene(
     fun frame(time: Long): Frame {
         val eye = project(0f, 1.59f)
         val shoulder = project(0f, 1.39f)
+        val torsoM = 0.49f
+        fun limbs(side: Side?) = side?.map { project(it.x * torsoM, 1.39f - it.y * torsoM) }
         val face = Box(project(-0.08f, 1.5f).x, project(0f, 1.66f).y, project(0.08f, 1.5f).x, project(0f, 1.46f).y)
         return Frame(
             timeMs = time, aspect = aspect, focal = focal, rollDeg = roll, pitchDeg = pitch,
             body = Body(
                 eye, shoulder, 0.35f * focal / distance,
                 visible(project(0f, 0.9f)), visible(project(0f, 0.07f)),
+                limbs(pose?.left), limbs(pose?.right),
             ),
             faces = listOf(Face(face, yaw, eyesOpen)),
             light = light, zoom = zoom, maxZoom = maxZoom,
@@ -52,16 +56,16 @@ private data class Scene(
 }
 
 class CoachTest {
-    private fun advise(scene: Scene, shot: Shot, placement: Placement = Placement.CENTER): Advice {
+    private fun advise(scene: View, shot: Shot, plan: Plan = Plan()): Advice {
         val coach = Coach()
-        return (0L..1000L step 50).map { coach.advise(scene.frame(it), shot, placement) }.last()
+        return (0L..1000L step 50).map { coach.advise(scene.frame(it), shot, plan) }.last()
     }
 
-    private fun move(scene: Scene, shot: Shot) = advise(scene, shot).instruction.move
+    private fun move(scene: View, shot: Shot) = advise(scene, shot).instruction.move
 
-    private val goodFull = Scene(distance = 2.8f, lensHeight = 1.0f, pitch = -3f)
-    private val goodHalf = Scene(distance = 1.55f, lensHeight = 1.24f)
-    private val goodClose = Scene(distance = 1.38f, lensHeight = 1.59f, pitch = -7f, zoom = 3f)
+    private val goodFull = View(distance = 2.8f, lensHeight = 1.0f, pitch = -3f)
+    private val goodHalf = View(distance = 1.55f, lensHeight = 1.24f)
+    private val goodClose = View(distance = 1.38f, lensHeight = 1.59f, pitch = -7f, zoom = 3f)
 
     @Test fun `well placed photographer is told to shoot`() {
         assertEquals(Move.SHOOT, move(goodFull, Shot.FULL_BODY))
@@ -117,11 +121,28 @@ class CoachTest {
         assertEquals(Shot.CLOSE_UP, advise(goodClose, Shot.AUTO).shot)
     }
 
-    @Test fun `thirds leaves room where the person looks`() {
-        val right = advise(goodFull.copy(yaw = 30f), Shot.FULL_BODY, Placement.THIRDS)
-        assertEquals(1f / 3, right.target!!.centerX, 0.01f)
-        val left = advise(goodFull.copy(yaw = -30f), Shot.FULL_BODY, Placement.THIRDS)
-        assertEquals(2f / 3, left.target!!.centerX, 0.01f)
+    @Test fun `off centre plans put the person on their side`() {
+        val right = advise(goodFull, Shot.FULL_BODY, Plan(Scene.CITY, sideX = 2f / 3))
+        assertEquals(2f / 3, right.target!!.centerX, 0.01f)
+        assertEquals(Move.AIM_LEFT, right.instruction.move)
+        assertEquals("faces stay in the middle", 0.5f, advise(goodClose, Shot.CLOSE_UP, Plan(Scene.CITY)).target!!.centerX, 0.01f)
+    }
+
+    @Test fun `scenery keeps the person small`() {
+        val advice = advise(goodFull, Shot.AUTO, Plan(Scene.SCENERY, sideX = 0.5f))
+        assertEquals(Shot.SCENIC, advice.shot)
+        assertEquals(Move.STEP_BACK, advice.instruction.move)
+        assertEquals("a face is still a portrait", Shot.CLOSE_UP, advise(goodClose, Shot.AUTO, Plan(Scene.SCENERY)).shot)
+    }
+
+    @Test fun `an empty place shows where to stand`() {
+        val empty = goodFull.frame(0).copy(body = null, faces = emptyList())
+        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, sideX = 2f / 3))
+        assertEquals(Move.STAND_HERE, advice.instruction.move)
+        assertEquals(2f / 3, advice.target!!.centerX, 0.01f)
+        assertEquals(Posture.WALKING, advice.posture)
+        assertNull("a face needs no pose", Coach().advise(empty, Shot.CLOSE_UP).pose)
+        assertFalse(Coach().advise(empty, poseTurn = 1).posture == Coach().advise(empty, poseTurn = 0).posture)
     }
 
     @Test fun `light is a tip and never blocks the shot`() {
@@ -150,8 +171,39 @@ class CoachTest {
         val empty = (1050L..2500L step 50).map {
             coach.advise(goodFull.frame(it).copy(body = null, faces = emptyList()), Shot.FULL_BODY)
         }.last()
-        assertEquals(Move.FIND_PERSON, empty.instruction.move)
+        assertEquals(Move.STAND_HERE, empty.instruction.move)
         assertNull(empty.subject)
+    }
+
+    private fun posing(wanted: Posture, actual: Pose): Advice {
+        val coach = Coach()
+        val scene = goodFull.copy(pose = actual)
+        return (0L..1500L step 50).map { coach.advise(scene.frame(it), Shot.FULL_BODY, Plan(postures = listOf(wanted))) }.last()
+    }
+
+    @Test fun `every posture matches itself and its mirror image`() {
+        for (posture in Posture.entries.filter { it.suits(Shot.FULL_BODY) }) {
+            assertEquals("$posture", Move.SHOOT, posing(posture, posture.pose).instruction.move)
+            assertEquals("$posture mirrored", Move.SHOOT, posing(posture, posture.pose.mirrored()).instruction.move)
+        }
+    }
+
+    @Test fun `asks for the limb that is off`() {
+        val arms = posing(Posture.ARMS_CROSSED, Posture.ANKLES_CROSSED.pose)
+        assertEquals(Move.BEND_ELBOW, arms.instruction.move)
+        assertEquals(Bone.FOREARM, arms.instruction.limb!!.bone)
+        assertFalse(Check.POSE in arms.passed)
+
+        val hip = posing(Posture.HAND_ON_HIP, Posture.WEIGHT_ON_ONE_LEG.pose)
+        assertEquals(Instruction(Move.RAISE_ARM, limb = Limb(Bone.UPPER_ARM, onLeft = false)), hip.instruction)
+        assertEquals(true, hip.pose!!.limbs[Limb(Bone.THIGH, onLeft = true)])
+    }
+
+    @Test fun `hidden limbs are not judged`() {
+        val pose = Posture.HAND_ON_HIP.pose
+        val hidden = pose.copy(right = Side(pose.right.shoulder), left = pose.left.copy(knee = null, ankle = null))
+        val advice = posing(Posture.HAND_ON_HIP, hidden)
+        assertEquals(Move.SHOOT, advice.instruction.move)
     }
 
     private fun group(vararg xs: Float, size: Float = 0.08f, y: Float = 0.34f, pitch: Float = 0f): Advice {
@@ -260,5 +312,38 @@ class FocalTest {
         assertEquals("square is the short side", long * 4 / 3, focalOverHeight(23f, 1f), 0.001f)
         assertEquals("4:3 sideways is the short side", long * 4 / 3, focalOverHeight(23f, 4f / 3), 0.001f)
         assertEquals("16:9 sideways", long * 16 / 9, focalOverHeight(23f, 16f / 9), 0.001f)
+    }
+}
+
+class DirectorTest {
+    private fun picture(busyLeft: Boolean): Brightness {
+        val data = ByteArray(96 * 96) {
+            val x = it % 96
+            val busy = (x < 48) == busyLeft
+            if (busy && (x / 4 + it / 96 / 4) % 2 == 0) 220.toByte() else 100
+        }
+        return Brightness.fromLuma(java.nio.ByteBuffer.wrap(data), 96, 96, 96, 1, 0)
+    }
+
+    @Test fun `recognises the place and holds on to it`() {
+        val director = Director()
+        val beach = mapOf("Beach" to 0.8f, "Sky" to 0.9f, "Smile" to 0.9f)
+        val plans = List(10) { director.plan(beach, picture(true), false) }
+        assertEquals(Scene.SCENERY, plans.last().scene)
+        assertEquals("one odd reading", Scene.SCENERY, director.plan(mapOf("Food" to 0.9f), picture(true), false).scene)
+        assertEquals(Scene.MEAL, List(15) { director.plan(mapOf("Food" to 0.9f), picture(true), false) }.last().scene)
+        assertEquals(Scene.PLAIN, Director().plan(emptyMap(), picture(true), false).scene)
+    }
+
+    @Test fun `stands the person on the calm side`() {
+        assertEquals(2f / 3, Director().plan(emptyMap(), picture(busyLeft = true), false).sideX, 0.01f)
+        assertEquals(1f / 3, Director().plan(emptyMap(), picture(busyLeft = false), false).sideX, 0.01f)
+    }
+
+    @Test fun `someone in the frame does not move the spot`() {
+        val director = Director()
+        director.plan(emptyMap(), picture(busyLeft = true), false)
+        val after = List(20) { director.plan(emptyMap(), picture(busyLeft = false), true) }.last()
+        assertEquals(2f / 3, after.sideX, 0.01f)
     }
 }

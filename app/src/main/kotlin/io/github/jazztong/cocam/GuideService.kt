@@ -147,12 +147,13 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 zoom = zoom,
                 onShot = {
                     shot = it
-                    reader?.shot = it
+                    reader?.guide?.shot = it
                 },
                 onZoom = {
                     zoom = it
                     reader?.zoom = it
                 },
+                onNextPose = { reader?.guide?.apply { poseTurn++ } },
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
                     cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()

@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import io.github.jazztong.cocam.coach.Placement
 import io.github.jazztong.cocam.coach.Shot
 import kotlinx.coroutines.delay
 
@@ -36,7 +35,6 @@ fun CameraScreen() {
     val haptics = LocalHapticFeedback.current
 
     var shot by rememberSaveable { mutableStateOf(Shot.AUTO) }
-    var thirds by rememberSaveable { mutableStateOf(false) }
     var voiceOn by rememberSaveable { mutableStateOf(false) }
     var autoShutter by rememberSaveable { mutableStateOf(false) }
 
@@ -48,8 +46,7 @@ fun CameraScreen() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
-    session.shot = shot
-    session.placement = if (thirds) Placement.THIRDS else Placement.CENTER
+    session.guide.shot = shot
 
     DisposableEffect(session) {
         onDispose {
@@ -111,7 +108,6 @@ fun CameraScreen() {
             zoom = session.zoom,
             zoomRange = session.zoomRange,
             shot = shot,
-            thirds = thirds,
             voice = voiceOn,
             autoShutter = autoShutter,
             failed = session.failed,
@@ -125,7 +121,7 @@ fun CameraScreen() {
                 session.zoomTo(suggestedZoom(it))
             },
             onZoom = session::zoomTo,
-            onThirds = { thirds = it },
+            onNextPose = { session.guide.poseTurn++ },
             onVoice = { voiceOn = it },
             onAutoShutter = { autoShutter = it },
             onShutter = shoot,
@@ -139,7 +135,7 @@ fun CameraScreen() {
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {
     Shot.CLOSE_UP -> 3f
-    Shot.FULL_BODY, Shot.HALF_BODY -> 2f
+    Shot.SCENIC, Shot.FULL_BODY, Shot.HALF_BODY -> 2f
     Shot.AUTO, Shot.GROUP -> 1f
 }
 

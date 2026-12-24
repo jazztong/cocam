@@ -26,17 +26,25 @@ import io.github.jazztong.cocam.coach.Shot
 import kotlin.math.abs
 import kotlin.math.min
 
-/** Drawn over the picture: where the person should be (dashed), where they are (corners), and the horizon. */
+/**
+ * Drawn over the picture: where the person should be (dashed), where they are (corners), and the horizon.
+ *
+ * @param figure show the pose to copy instead of the dashed outline
+ */
 @Composable
-fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier) {
+fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier, figure: Boolean = false) {
+    if (figure && advice != null) TargetFigure(advice, modifier)
     Canvas(modifier) {
         val target = advice?.target
         val subject = advice?.subject
-        if (target != null && subject != null) {
+        if (target != null) {
             val color = if (advice.ready) Good else Color.White
-            if (advice.shot == Shot.GROUP) dashed(groupPath(target.on(size)), color)
-            else dashed(silhouette(target, Coach.spanInTorsos(advice.shot), size), color)
-            corners(subject.on(size), if (advice.ready) Good else Adjust)
+            when {
+                advice.shot == Shot.GROUP -> dashed(groupPath(target.on(size)), color)
+                figure && advice.pose != null -> Unit
+                else -> dashed(silhouette(target, Coach.spanInTorsos(advice.shot), size), color)
+            }
+            if (subject != null) corners(subject.on(size), if (advice.ready) Good else Adjust)
             aimArrow(advice.instruction.move)
         }
         level(rollDeg, advice != null && Check.LEVEL in advice.passed)
@@ -62,10 +70,10 @@ private fun silhouette(target: Box, span: Float, size: Size): Path {
     val x = target.centerX * size.width
     val top = target.top * size.height
     val bottom = target.bottom * size.height
-    val shoulderY = top + torso * 0.62f
+    val shoulderY = top + torso * HEAD
     val shoulder = torso * 0.46f
     val hip = torso * 0.34f
-    val hipY = min(top + torso * 1.64f, bottom)
+    val hipY = min(top + torso * (1 + HEAD), bottom)
     return Path().apply {
         addOval(Rect(Offset(x - torso * 0.17f, top), Size(torso * 0.34f, torso * 0.47f)))
         moveTo(x - hip, bottom)
@@ -133,7 +141,7 @@ private fun DrawScope.arrow(at: Offset, length: Float, degrees: Float, color: Co
 }
 
 @Composable
-fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier) {
+fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier, shot: Shot? = null) {
     Canvas(modifier) {
         val s = size.minDimension
         val line = s * 0.1f
@@ -144,10 +152,15 @@ fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier) {
             Move.AIM_UP -> arrow(center, s * 0.8f, -90f, color, line)
             Move.AIM_DOWN -> arrow(center, s * 0.8f, 90f, color, line)
             Move.RAISE_PHONE, Move.LOWER_PHONE -> {
-                drawRoundRect(
-                    color, Offset(s * 0.08f, s * 0.2f), Size(s * 0.34f, s * 0.6f), CornerRadius(s * 0.08f), stroke,
-                )
-                arrow(Offset(s * 0.75f, center.y), s * 0.7f, if (move == Move.RAISE_PHONE) -90f else 90f, color, line)
+                // The person from head to feet, with the phone at the height it should be held at.
+                drawCircle(color, s * 0.1f, Offset(s * 0.2f, s * 0.1f))
+                drawLine(color, Offset(s * 0.2f, s * 0.32f), Offset(s * 0.2f, s * 0.62f), s * 0.2f, StrokeCap.Round)
+                drawLine(color, Offset(s * 0.2f, s * 0.65f), Offset(s * 0.2f, s * 0.95f), s * 0.12f, StrokeCap.Round)
+                val y = Coach.lensHeight(shot ?: Shot.HALF_BODY) * s
+                val dash = PathEffect.dashPathEffect(floatArrayOf(s * 0.05f, s * 0.05f))
+                drawLine(Color.White, Offset(s * 0.36f, y), Offset(s * 0.6f, y), s * 0.03f, pathEffect = dash)
+                drawRoundRect(Color.White, Offset(s * 0.62f, y - s * 0.13f), Size(s * 0.13f, s * 0.26f), CornerRadius(s * 0.03f))
+                arrow(Offset(s * 0.9f, center.y), s * 0.6f, if (move == Move.RAISE_PHONE) -90f else 90f, color, s * 0.07f)
             }
             // Chevrons point away from the photographer for closer, towards them for back.
             Move.STEP_CLOSER, Move.STEP_BACK -> rotate(if (move == Move.STEP_BACK) 180f else 0f) {
@@ -185,7 +198,8 @@ fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier) {
                 drawLine(color, Offset(s * 0.3f, s * 0.42f), Offset(s * 0.54f, s * 0.42f), line * 0.8f, StrokeCap.Round)
                 drawLine(color, Offset(s * 0.42f, s * 0.3f), Offset(s * 0.42f, s * 0.54f), line * 0.8f, StrokeCap.Round)
             }
-            Move.FIND_PERSON, Move.WAIT_FOR_EYES, null -> {
+            Move.FIND_PERSON, Move.STAND_HERE, Move.RAISE_ARM, Move.LOWER_ARM, Move.BEND_ELBOW, Move.MOVE_LEG,
+            Move.WAIT_FOR_EYES, null -> {
                 drawCircle(color, s * 0.17f, Offset(s * 0.5f, s * 0.28f), style = stroke)
                 drawArc(color, 180f, 180f, false, Offset(s * 0.15f, s * 0.58f), Size(s * 0.7f, s * 0.7f), style = stroke)
             }

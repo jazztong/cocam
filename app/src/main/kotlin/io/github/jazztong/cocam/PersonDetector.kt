@@ -1,10 +1,13 @@
 package io.github.jazztong.cocam
 
+import android.os.SystemClock
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseLandmark
@@ -13,13 +16,15 @@ import io.github.jazztong.cocam.coach.Body
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Face
 import io.github.jazztong.cocam.coach.Pt
+import io.github.jazztong.cocam.coach.Side
 import java.io.Closeable
 import java.util.concurrent.Executor
 import kotlin.math.hypot
 
-data class People(val body: Body?, val faces: List<Face>)
+/** @param labels what the place looks like with confidences, or null when it was not looked at this time */
+data class People(val body: Body?, val faces: List<Face>, val labels: Map<String, Float>? = null)
 
-/** Finds the main person's body and everyone's faces. Runs entirely on the phone. */
+/** Finds the main person's body, everyone's faces and what is around them. Runs entirely on the phone. */
 class PersonDetector(private val executor: Executor) : Closeable {
     private val poses = PoseDetection.getClient(
         PoseDetectorOptions.Builder()
@@ -35,16 +40,26 @@ class PersonDetector(private val executor: Executor) : Closeable {
             .build(),
     )
 
+    private val places = ImageLabeling.getClient(
+        ImageLabelerOptions.Builder().setConfidenceThreshold(0.5f).setExecutor(executor).build(),
+    )
+    private var lastPlaceMs = 0L
+
     fun detect(image: InputImage): Task<People> {
         val turned = image.rotationDegrees % 180 != 0
         val width = (if (turned) image.height else image.width).toFloat()
         val height = (if (turned) image.width else image.height).toFloat()
         val pose = poses.process(image)
         val face = faces.process(image)
-        return Tasks.whenAll(pose, face).continueWith(executor) {
+        // The place changes slowly, so it is looked at less often.
+        val now = SystemClock.elapsedRealtime()
+        val place = if (now - lastPlaceMs >= PLACE_INTERVAL_MS) places.process(image) else null
+        if (place != null) lastPlaceMs = now
+        return Tasks.whenAll(listOfNotNull(pose, face, place)).continueWith(executor) {
             People(
                 body = if (pose.isSuccessful) toBody(pose.result, width, height) else null,
                 faces = if (face.isSuccessful) face.result.map { toFace(it, width, height) } else emptyList(),
+                labels = place?.takeIf { it.isSuccessful }?.result?.associate { it.text to it.confidence },
             )
         }
     }
@@ -52,6 +67,7 @@ class PersonDetector(private val executor: Executor) : Closeable {
     override fun close() {
         poses.close()
         faces.close()
+        places.close()
     }
 
     private fun toFace(face: com.google.mlkit.vision.face.Face, width: Float, height: Float): Face {
@@ -83,6 +99,18 @@ class PersonDetector(private val executor: Executor) : Closeable {
         val shoulder = middle(left, right)!!
         // The coach assumes an upright person; lying down or hanging poses would mislead it.
         if (shoulder.y <= eye.y) return null
+        fun side(shoulder: Pt, elbow: Int, wrist: Int, hip: Int, knee: Int, ankle: Int) =
+            Side(shoulder, point(elbow), point(wrist), point(hip), point(knee), point(ankle))
+        val sides = listOf(
+            side(
+                left, PoseLandmark.LEFT_ELBOW, PoseLandmark.LEFT_WRIST,
+                PoseLandmark.LEFT_HIP, PoseLandmark.LEFT_KNEE, PoseLandmark.LEFT_ANKLE,
+            ),
+            side(
+                right, PoseLandmark.RIGHT_ELBOW, PoseLandmark.RIGHT_WRIST,
+                PoseLandmark.RIGHT_HIP, PoseLandmark.RIGHT_KNEE, PoseLandmark.RIGHT_ANKLE,
+            ),
+        ).sortedBy { it.shoulder.x }
         val ankles = listOfNotNull(point(PoseLandmark.LEFT_ANKLE), point(PoseLandmark.RIGHT_ANKLE))
         return Body(
             eye = eye,
@@ -90,10 +118,13 @@ class PersonDetector(private val executor: Executor) : Closeable {
             shoulderWidth = hypot((left.x - right.x) * width, (left.y - right.y) * height) / height,
             hip = middle(point(PoseLandmark.LEFT_HIP), point(PoseLandmark.RIGHT_HIP)),
             ankle = ankles.maxByOrNull { it.y },
+            left = sides[0],
+            right = sides[1],
         )
     }
 
     private companion object {
+        const val PLACE_INTERVAL_MS = 500L
         const val MIN_LIKELIHOOD = 0.6f
     }
 }

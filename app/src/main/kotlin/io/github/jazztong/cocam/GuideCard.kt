@@ -64,6 +64,7 @@ fun GuideCard(
     zoom: Float,
     onShot: (Shot) -> Unit,
     onZoom: (Float) -> Unit,
+    onNextPose: () -> Unit,
     onDrag: (Float) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -84,19 +85,31 @@ fun GuideCard(
             Arrangement.spacedBy(8.dp),
             Alignment.CenterVertically,
         ) {
-            MoveIcon(advice?.instruction?.move, color, Modifier.size(32.dp))
+            MoveIcon(advice?.instruction?.move, color, Modifier.size(32.dp), advice?.shot)
             Column(Modifier.weight(1f)) {
                 Text(
-                    advice?.let(resources::instruction) ?: stringResource(R.string.find_person),
+                    advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
                     color = color, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
                 )
-                advice?.let(resources::detail)?.let {
+                advice?.let { resources.detail(it) ?: resources.planText(it) }?.let {
                     Text(it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp)
                 }
             }
+            // Kept off the picture, where it could be taken for a real person.
+            val pose = advice?.pose
+            val nextPose = stringResource(R.string.next_pose)
+            Box(
+                Modifier.size(44.dp, 72.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = onNextPose)
+                    .semantics { contentDescription = nextPose }.padding(4.dp),
+                Alignment.Center,
+            ) {
+                if (pose != null) PoseFigure(pose, Modifier.fillMaxSize())
+                else Text(stringResource(R.string.pose_natural), color = Color.White, fontSize = 9.sp)
+            }
             val shotName = stringResource(shot.label)
             CardButton(shotName, stringResource(R.string.guide_shot, shotName)) {
-                onShot(Shot.entries[(shot.ordinal + 1) % Shot.entries.size])
+                onShot(SHOT_CHOICES[(SHOT_CHOICES.indexOf(shot) + 1) % SHOT_CHOICES.size])
             }
             CardButton("${zoomLabel(zoom)}×", stringResource(R.string.guide_zoom, zoomLabel(zoom))) {
                 onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])

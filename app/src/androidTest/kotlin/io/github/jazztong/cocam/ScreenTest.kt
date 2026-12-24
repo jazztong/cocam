@@ -8,10 +8,17 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +26,10 @@ import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import io.github.jazztong.cocam.coach.Plan
+import io.github.jazztong.cocam.coach.PoseMatch
+import io.github.jazztong.cocam.coach.Posture
+import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,7 +57,7 @@ class ScreenTest {
     fun takesAPhoto() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 20_000))
-            assertNotNull(device.wait(Until.findObject(By.text("Point the camera at the person")), 20_000))
+            assertNotNull(device.wait(Until.findObject(By.text("Ask them to stand here")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
             Thread.sleep(5_000)
             saveScreenshot("camera")
@@ -71,7 +82,9 @@ class ScreenTest {
 
     private fun savedPhotos(): List<Uri> {
         val album = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        return context.contentResolver.query(album, arrayOf(MediaStore.Images.Media._ID), null, null, null)!!.use {
+        // Android lists the screenshots of this test as pictures too.
+        val ours = "${MediaStore.Images.Media.RELATIVE_PATH} = 'DCIM/CoCam/'"
+        return context.contentResolver.query(album, arrayOf(MediaStore.Images.Media._ID), ours, null, null)!!.use {
             buildList { while (it.moveToNext()) add(ContentUris.withAppendedId(album, it.getLong(0))) }
         }
     }
@@ -79,6 +92,23 @@ class ScreenTest {
     private fun assertOpens(uri: Uri) {
         val photo = context.contentResolver.openInputStream(uri).use(BitmapFactory::decodeStream)
         assertTrue("$uri is ${photo?.width}x${photo?.height}", photo != null && photo.width >= 480)
+    }
+
+    @Test
+    fun postures() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                it.setContent {
+                    FlowRow(Modifier.fillMaxSize().background(Color(0xFF6D8FA8)).padding(top = 60.dp)) {
+                        for (posture in Posture.entries) {
+                            PoseFigure(PoseMatch(posture.pose, emptyMap()), Modifier.size(130.dp, 240.dp))
+                        }
+                    }
+                }
+            }
+            Thread.sleep(1_500)
+            saveScreenshot("postures")
+        }
     }
 
     /** Honor Magic V5, folded and unfolded. */
@@ -110,6 +140,21 @@ class ScreenTest {
                 Thread.sleep(1_500)
                 assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 10_000))
                 saveScreenshot("${name}_${shot.name.lowercase()}")
+            }
+            for (scene in listOf(Scene.SCENERY, Scene.INDOOR)) {
+                val advice = coachPhoto(People(null, emptyList()), 0.75f, Shot.AUTO, plan = Plan(scene, sideX = 2f / 3))
+                scenario.onActivity {
+                    it.setContent {
+                        CoCamTheme {
+                            CameraLayout(
+                                CameraState(advice, 0f, 0.75f, zoom = 1f, zoomRange = 0.6f..10f, shot = Shot.AUTO),
+                                CameraActions(),
+                            ) { Box(Modifier.fillMaxSize().background(Color(0xFF6D8FA8))) }
+                        }
+                    }
+                }
+                Thread.sleep(1_500)
+                saveScreenshot("${name}_invite_${scene.name.lowercase()}")
             }
         }
     }

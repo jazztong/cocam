@@ -12,6 +12,13 @@
     <string name="save_failed">Not saved (%1$s)</string>
 
     <string name="find_person">Point the camera at the person</string>
+    <string name="stand_here">Ask them to stand here</string>
+    <string name="raise_arm">Ask them to raise the arm on the %1$s</string>
+    <string name="lower_arm">Ask them to lower the arm on the %1$s</string>
+    <string name="bend_elbow">Match the lower arm on the %1$s</string>
+    <string name="move_leg">Match the leg on the %1$s</string>
+    <string name="side_left">left</string>
+    <string name="side_right">right</string>
     <string name="zoom_in">Zoom in to %1$s×</string>
     <plurals name="step_back">
         <item quantity="one">Take %1$d step back</item>
@@ -38,10 +45,28 @@
     <string name="why_height_close">Hold it level with their eyes</string>
     <string name="why_height_group">Hold it level with their chests</string>
 
-    <string name="pose_full">Ask them to put their weight on the back leg</string>
-    <string name="pose_half">Ask them to turn their shoulders slightly</string>
     <string name="pose_close">Ask them to bring their chin forward and down</string>
     <string name="pose_group">Ask them to close the gaps and lean in</string>
+
+    <string name="scene_scenery">Scenery</string>
+    <string name="scene_city">City</string>
+    <string name="scene_garden">Garden</string>
+    <string name="scene_indoor">Indoors</string>
+    <string name="scene_meal">Meal</string>
+    <string name="plan_scenic">Person with the view</string>
+    <string name="plan_full">Full body</string>
+    <string name="plan_half">Half body</string>
+    <string name="plan_close">Face</string>
+    <string name="plan_group">Group</string>
+    <string name="posture_one_leg">Weight on one leg</string>
+    <string name="posture_hip">Hand on hip</string>
+    <string name="posture_pockets">Hands in pockets</string>
+    <string name="posture_arms_crossed">Arms crossed</string>
+    <string name="posture_walking">Walking</string>
+    <string name="posture_ankles">Ankles crossed</string>
+    <string name="posture_chin">Hand near the chin</string>
+    <string name="pose_natural">Natural</string>
+    <string name="next_pose">Next pose</string>
 
     <string name="tip_backlit">Light is behind them. Swap sides or turn them around.</string>
     <string name="tip_dark">Too dark. Move them towards a light.</string>
@@ -51,6 +76,7 @@
     <string name="check_level">Level</string>
     <string name="check_aim">Aim</string>
     <string name="check_light">Light</string>
+    <string name="check_pose">Pose</string>
 
     <string name="shot_auto">Auto</string>
     <string name="shot_full">Full</string>
@@ -58,7 +84,6 @@
     <string name="shot_close">Face</string>
     <string name="shot_group">Group</string>
 
-    <string name="option_thirds">Off-centre</string>
     <string name="option_voice">Voice</string>
     <string name="option_auto_shutter">Auto shutter</string>
 

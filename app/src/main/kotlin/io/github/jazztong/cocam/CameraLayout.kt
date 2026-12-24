@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +66,6 @@ data class CameraState(
     val zoom: Float,
     val zoomRange: ClosedFloatingPointRange<Float>,
     val shot: Shot,
-    val thirds: Boolean = false,
     val voice: Boolean = false,
     val autoShutter: Boolean = false,
     val failed: Boolean = false,
@@ -77,7 +77,7 @@ data class CameraState(
 class CameraActions(
     val onShot: (Shot) -> Unit = {},
     val onZoom: (Float) -> Unit = {},
-    val onThirds: (Boolean) -> Unit = {},
+    val onNextPose: () -> Unit = {},
     val onVoice: (Boolean) -> Unit = {},
     val onAutoShutter: (Boolean) -> Unit = {},
     val onShutter: () -> Unit = {},
@@ -130,7 +130,16 @@ private fun Picture(state: CameraState, actions: CameraActions, preview: @Compos
         },
     ) {
         preview()
-        GuideOverlay(state.advice, state.rollDeg, Modifier.fillMaxSize())
+        GuideOverlay(state.advice, state.rollDeg, Modifier.fillMaxSize(), figure = true)
+        state.advice?.let {
+            Text(
+                LocalResources.current.planText(it),
+                Modifier.align(Alignment.TopCenter).padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                fontSize = 13.sp,
+            )
+        }
         // The picture blinks, as a sign that the shutter was pressed.
         val blink by animateFloatAsState(if (state.saving) 0.6f else 0f, tween(120), label = "blink")
         if (blink > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = blink)))
@@ -163,10 +172,10 @@ private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MoveIcon(advice?.instruction?.move, color, Modifier.size(44.dp))
+        MoveIcon(advice?.instruction?.move, color, Modifier.size(52.dp), advice?.shot)
         Column(Modifier.weight(1f)) {
             Text(
-                advice?.let(resources::instruction) ?: stringResource(R.string.find_person),
+                advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
                 color = color, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             advice?.let(resources::detail)?.let { Text(it, color = Quiet, fontSize = 14.sp, lineHeight = 18.sp) }
@@ -195,14 +204,14 @@ private fun Checks(advice: Advice?, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Shots(state: CameraState, actions: CameraActions) = Chips {
-    for (shot in Shot.entries) {
+    for (shot in SHOT_CHOICES) {
         FilterChip(state.shot == shot, { actions.onShot(shot) }, { Text(stringResource(shot.label)) })
     }
 }
 
 @Composable
 private fun Options(state: CameraState, actions: CameraActions) = Chips {
-    FilterChip(state.thirds, { actions.onThirds(!state.thirds) }, { Text(stringResource(R.string.option_thirds)) })
+    AssistChip(actions.onNextPose, { Text(stringResource(R.string.next_pose)) })
     FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
     FilterChip(
         state.autoShutter,

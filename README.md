@@ -2,7 +2,9 @@
 
 An Android camera that tells you where to stand and how to hold the phone when you photograph other people.
 
-Point it at someone and it gives one instruction at a time, such as "Take 2 steps back" or "Lower the phone about 40 cm". When everything lines up, the frame turns green and the phone buzzes.
+Point it at a place. It recognises the kind of scene, decides how to frame the shot, and draws a figure where the person should stand, in the pose to copy. Then it gives one instruction at a time, such as "Take 2 steps back", "Lower the phone about 40 cm" or "Ask them to raise the arm on the left". When everything lines up, the frame turns green and the phone buzzes.
+
+**Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time.
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 
@@ -18,16 +20,29 @@ Built for the Honor Magic V5, folded and unfolded. It should run on any phone wi
 | Distance | The size of the person's torso and the lens give the distance in metres, and so the number of steps. If a shot would need you too close, where faces look stretched, it asks for more zoom. |
 | Height | The horizon, known from the phone's tilt, crosses the person at the height of the lens. Aim for the waist for a full body, the chest for a half body and the eyes for a close-up. |
 | Level | The gravity sensor. |
-| Aim | The person against the dashed outline. "Off-centre" puts them on a third, with space on the side they look at. |
+| Aim | The person against the figure, which stands on the calmer side of the background for wide shots and in the middle for faces. |
+| Pose | Each arm and leg against the figure. Either way round counts, and limbs that cannot be seen are not judged. "Next pose" picks another one, or none. |
 | Light | The face compared with the whole scene. This is a tip and never holds up the shot. |
 
 Distances assume average adult proportions, so treat steps and centimetres as estimates. They will be off for children.
+
+## How it plans the shot
+
+| Scene | Framing | First pose |
+| --- | --- | --- |
+| Scenery | Whole person, small, with the view | Walking |
+| City | Full body | Hands in pockets |
+| Garden | Half body | Hand on hip |
+| Indoors | Half body | Arms crossed |
+| Meal | Half body, centred | Hand near the chin |
+
+These are common portrait conventions written as rules in `Director.kt` and `Pose.kt`. No model was trained on photographs.
 
 Two or more faces of similar size are framed as a group. "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 
 ## Privacy
 
-Pictures are analysed on the phone and saved to `DCIM/CoCam`. The app never uploads them. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
+Pictures are analysed on the phone and saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing. The app never uploads pictures. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
 
 ## Install
 

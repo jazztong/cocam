@@ -5,14 +5,22 @@ import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Check
 import io.github.jazztong.cocam.coach.LightTip
 import io.github.jazztong.cocam.coach.Move
+import io.github.jazztong.cocam.coach.Posture
+import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import kotlin.math.roundToInt
 
 fun Resources.instruction(advice: Advice): String {
     val amount = advice.instruction.amount
     val count = amount.roundToInt()
+    val side = getString(if (advice.instruction.limb?.onLeft == false) R.string.side_right else R.string.side_left)
     return when (advice.instruction.move) {
         Move.FIND_PERSON -> getString(R.string.find_person)
+        Move.STAND_HERE -> getString(R.string.stand_here)
+        Move.RAISE_ARM -> getString(R.string.raise_arm, side)
+        Move.LOWER_ARM -> getString(R.string.lower_arm, side)
+        Move.BEND_ELBOW -> getString(R.string.bend_elbow, side)
+        Move.MOVE_LEG -> getString(R.string.move_leg, side)
         Move.ZOOM_IN -> getString(R.string.zoom_in, zoomLabel(amount))
         Move.STEP_BACK -> getQuantityString(R.plurals.step_back, count, count)
         Move.STEP_CLOSER -> getQuantityString(R.plurals.step_closer, count, count)
@@ -29,6 +37,36 @@ fun Resources.instruction(advice: Advice): String {
     }
 }
 
+/** What the app has decided on, such as "City, full body, hands in pockets". */
+fun Resources.planText(advice: Advice): String = listOfNotNull(
+    when (advice.scene) {
+        Scene.SCENERY -> R.string.scene_scenery
+        Scene.CITY -> R.string.scene_city
+        Scene.GARDEN -> R.string.scene_garden
+        Scene.INDOOR -> R.string.scene_indoor
+        Scene.MEAL -> R.string.scene_meal
+        Scene.PLAIN -> null
+    },
+    when (advice.shot) {
+        Shot.SCENIC -> R.string.plan_scenic
+        Shot.FULL_BODY -> R.string.plan_full
+        Shot.HALF_BODY -> R.string.plan_half
+        Shot.CLOSE_UP -> R.string.plan_close
+        Shot.GROUP -> R.string.plan_group
+        Shot.AUTO -> null
+    },
+    when (advice.posture) {
+        Posture.WEIGHT_ON_ONE_LEG -> R.string.posture_one_leg
+        Posture.HAND_ON_HIP -> R.string.posture_hip
+        Posture.HANDS_IN_POCKETS -> R.string.posture_pockets
+        Posture.ARMS_CROSSED -> R.string.posture_arms_crossed
+        Posture.WALKING -> R.string.posture_walking
+        Posture.ANKLES_CROSSED -> R.string.posture_ankles
+        Posture.HAND_TO_CHIN -> R.string.posture_chin
+        null -> null
+    },
+).joinToString(" · ") { getString(it) }
+
 /** A second, quieter line: bad light first, then the reason for the move or a pose to suggest. */
 fun Resources.detail(advice: Advice): String? {
     when (advice.lightTip) {
@@ -39,18 +77,16 @@ fun Resources.detail(advice: Advice): String? {
     val id = when (advice.instruction.move) {
         Move.ZOOM_IN -> R.string.why_zoom
         Move.RAISE_PHONE, Move.LOWER_PHONE -> when (advice.shot) {
-            Shot.FULL_BODY -> R.string.why_height_full
+            Shot.SCENIC, Shot.FULL_BODY -> R.string.why_height_full
             Shot.HALF_BODY -> R.string.why_height_half
             Shot.CLOSE_UP -> R.string.why_height_close
             Shot.GROUP -> R.string.why_height_group
             Shot.AUTO -> return null
         }
         Move.SHOOT -> when (advice.shot) {
-            Shot.FULL_BODY -> R.string.pose_full
-            Shot.HALF_BODY -> R.string.pose_half
             Shot.CLOSE_UP -> R.string.pose_close
             Shot.GROUP -> R.string.pose_group
-            Shot.AUTO -> return null
+            else -> return null
         }
         else -> return null
     }
@@ -64,12 +100,16 @@ val Check.label
         Check.LEVEL -> R.string.check_level
         Check.AIM -> R.string.check_aim
         Check.LIGHT -> R.string.check_light
+        Check.POSE -> R.string.check_pose
     }
+
+/** SCENIC is left out: only the app itself chooses it, from the scene. */
+val SHOT_CHOICES = Shot.entries - Shot.SCENIC
 
 val Shot.label
     get() = when (this) {
         Shot.AUTO -> R.string.shot_auto
-        Shot.FULL_BODY -> R.string.shot_full
+        Shot.FULL_BODY, Shot.SCENIC -> R.string.shot_full
         Shot.HALF_BODY -> R.string.shot_half
         Shot.CLOSE_UP -> R.string.shot_close
         Shot.GROUP -> R.string.shot_group

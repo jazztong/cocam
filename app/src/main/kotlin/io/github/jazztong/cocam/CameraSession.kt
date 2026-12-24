@@ -30,12 +30,6 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Brightness
-import io.github.jazztong.cocam.coach.Coach
-import io.github.jazztong.cocam.coach.Frame
-import io.github.jazztong.cocam.coach.Light
-import io.github.jazztong.cocam.coach.Placement
-import io.github.jazztong.cocam.coach.Shot
-import io.github.jazztong.cocam.coach.focalOverHeight
 import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
@@ -69,8 +63,7 @@ class CameraSession(private val context: Context) {
     var notice by mutableStateOf<String?>(null)
         private set
 
-    @Volatile var shot = Shot.AUTO
-    @Volatile var placement = Placement.CENTER
+    val guide = Guide(mainLensMm(context), drawsOnPicture = false)
 
     private val store = PhotoStore(context)
     private val handler = Handler(Looper.getMainLooper())
@@ -82,7 +75,6 @@ class CameraSession(private val context: Context) {
         .apply { allowCoreThreadTimeOut(true) }
     private val detector = PersonDetector(worker)
     private val tilt = TiltSensor(context)
-    private val coach = Coach()
 
     private val sameShape = ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -97,7 +89,6 @@ class CameraSession(private val context: Context) {
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
 
-    private val lensMm = mainLensMm(context)
     @Volatile private var displayRotation = Surface.ROTATION_0
     @Volatile private var closed = false
 
@@ -244,21 +235,9 @@ class CameraSession(private val context: Context) {
                 return@addOnCompleteListener
             }
             if (!task.isSuccessful) return@addOnCompleteListener
-            val people = task.result
-            val frame = Frame(
-                timeMs = time,
-                aspect = shape,
-                focal = focalOverHeight(lensMm, shape) * ratio,
-                rollDeg = held.rollDeg,
-                pitchDeg = held.pitchDeg,
-                body = people.body,
-                faces = people.faces,
-                light = people.faces.maxByOrNull { it.box.height }
-                    ?.let { Light(brightness.mean(it.box), brightness.mean()) },
-                zoom = ratio,
-                maxZoom = zoomRange.endInclusive,
+            val next = guide.advise(
+                task.result, brightness, held, time, shape, ratio, zoomRange.endInclusive,
             )
-            val next = coach.advise(frame, shot, placement)
             main.execute {
                 advice = next
                 aspect = shape
