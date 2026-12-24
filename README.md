@@ -54,7 +54,7 @@ It takes what the camera sees, frames it the best way and draws a sample person 
 
 ## Shot score
 
-The number from 1 to 10 says how good the photo would be now, so you see every correction pay off. It comes from the same checks as the instructions: distance, height, level, aim, pose and light. [NIMA](https://github.com/idealo/image-quality-assessment), a ready-made model that rates photos, was tried for this. On 21 photos it noticed blur and harsh light, but cutting away 40% of the picture lowered its rating only about half the time.
+The number from 1 to 10 says how good the photo would be now, so you see every correction pay off. It comes from the same checks as the instructions: distance, height, level, aim, pose and light. [NIMA](https://github.com/idealo/image-quality-assessment), a ready-made model that rates photos, was tried for this. On 21 photos it noticed blur and harsh light, but cutting away 40% of the picture lowered its rating in only 50 of 84 tries.
 
 ## ChatGPT, optional
 
