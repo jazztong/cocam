@@ -67,3 +67,7 @@ The APK is signed with the debug key in this repository, so anyone can sign an u
 `coach/` holds the coaching rules and `cloud/` the ChatGPT connection, both in plain Kotlin. `app/` holds the camera, detection and screens.
 
 The test photo is NASA's portrait of Eileen Collins, in the public domain.
+
+## Licence
+
+[MIT](LICENSE)
