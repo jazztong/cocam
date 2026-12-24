@@ -29,7 +29,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.jazztong.cocam.coach.Box as CoachBox
@@ -180,11 +182,10 @@ class ScreenTest {
     fun opensThePreview() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
-            device.findObject(By.text("Preview")).click()
-            val back = device.wait(Until.findObject(By.text("Tap to go back")), 10_000)
-            assertNotNull("preview opens", back)
+            clickSteadily(By.text("Preview"))
+            assertNotNull("preview opens", device.wait(Until.findObject(By.text("Tap to go back")), 10_000))
             saveScreenshot("sample_camera")
-            back.click()
+            clickSteadily(By.text("Tap to go back"))
             assertTrue("preview closes", device.wait(Until.gone(By.text("Tap to go back")), 10_000))
         }
     }
@@ -274,4 +275,18 @@ fun saveScreenshot(name: String) {
     val shot = automation.takeScreenshot() ?: return
     File(folder).mkdirs()
     File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+}
+
+/** Clicks something on a screen that redraws all the time, where what was found can be gone a moment later. */
+fun clickSteadily(selector: BySelector) {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    repeat(10) {
+        try {
+            device.findObject(selector)?.let { return it.click() }
+        } catch (_: StaleObjectException) {
+            // Look again.
+        }
+        Thread.sleep(300)
+    }
+    throw AssertionError("cannot click $selector")
 }

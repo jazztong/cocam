@@ -3,6 +3,7 @@ package io.github.jazztong.cocam
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -169,6 +170,7 @@ fun GuideCard(
 private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifier, lines: Int) {
     val resources = LocalResources.current
     val text = advice?.let(resources::instruction) ?: stringResource(R.string.guide_searching)
+    val onTap by rememberUpdatedState(settings.onTap)
     var used by remember(text) { mutableIntStateOf(1) }
     Column(modifier, Arrangement.Center) {
         Text(
@@ -179,7 +181,8 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
         if (advice == null) return@Column
         Text(
             resources.settings(advice, settings.control),
-            settings.onTap?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier,
+            // Not a button to screen readers: its minimum size would cover the instruction above it.
+            Modifier.pointerInput(Unit) { detectTapGestures { onTap?.invoke() } },
             color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )

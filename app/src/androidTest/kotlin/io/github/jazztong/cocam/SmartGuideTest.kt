@@ -119,11 +119,11 @@ class SmartGuideTest {
                 assertTrue("still sees nobody, but says $cardTexts", cardSays("Set PHOTO", 0))
             }
             saveScreenshot("guide_over_empty")
-            device.findObject(By.desc("Preview the photo")).click()
+            clickSteadily(By.desc("Preview the photo"))
             assertTrue("previews, but says $cardTexts", cardSays("Tap to go back", 10))
             Thread.sleep(1_000)
             saveScreenshot("guide_sample")
-            device.findObject(By.text("Tap to go back")).click()
+            clickSteadily(By.text("Tap to go back"))
             assertTrue("guides again, but says $cardTexts", cardSays("Set PHOTO", 10))
             device.findObject(By.desc("Stop guide")).click()
             assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))
@@ -163,7 +163,8 @@ class SmartGuideTest {
                 while ((mode != "PORTRAIT" || zoom == "1") && System.currentTimeMillis() < end) Thread.sleep(300)
                 Thread.sleep(2_000)
                 saveScreenshot("sets_the_camera")
-                assertEquals("mode", "PORTRAIT", mode)
+                cardSays("Auto", 5)
+                assertEquals("mode, with $cardTexts", "PORTRAIT", mode)
                 assertTrue("zoom is $zoom", zoom == "2" || zoom == "3")
                 val chosen = zoom
                 assertTrue("shows it, but says $cardTexts", cardSays("Auto: PORTRAIT", 5))

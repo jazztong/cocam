@@ -69,6 +69,7 @@ The APK is signed with the debug key in this repository, so anyone can sign an u
 ## Build
 
 ```sh
+tools/sample-photos.sh              # photos of real places and people for the device tests
 ./gradlew :coach:test :cloud:test   # coaching rules and ChatGPT, no device needed
 ./gradlew :app:assembleRelease      # APK
 ./gradlew :app:connectedControlDebugAndroidTest # detection and screens, on a device or emulator

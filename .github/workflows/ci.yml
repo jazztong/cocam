@@ -49,6 +49,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - run: tools/sample-photos.sh
       - run: ./gradlew :app:assembleControlDebug :app:assembleControlDebugAndroidTest
       - uses: ReactiveCircus/android-emulator-runner@v2
         with:
@@ -75,7 +76,7 @@ jobs:
           BRANCH: screenshots${{ github.event.number && format('-pr-{0}', github.event.number) }}
         run: |
           mkdir /tmp/screenshots
-          find app/build/outputs/connected_android_test_additional_output -name '*.png' -exec cp {} /tmp/screenshots \;
+          find app/build/outputs/connected_android_test_additional_output \( -name '*.png' -o -name '*.txt' \) -exec cp {} /tmp/screenshots \;
           cd /tmp/screenshots
           ls *.png || exit 0
           git init -q -b screenshots

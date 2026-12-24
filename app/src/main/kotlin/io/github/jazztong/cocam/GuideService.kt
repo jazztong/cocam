@@ -147,7 +147,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         }
         val guide = reader?.guide
         if (tap != null && advice != null && guide != null) {
-            guide.keepShotAt(zoom)
+            // The zoom matters for the shot of a person only.
+            if (advice.subject != null) guide.keepShotAt(panel.zoom ?: zoom)
             control.tap(look.node(tap))
         }
         val stuckNow = operator.stuck
