@@ -11,20 +11,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 
-/** Connects ChatGPT, then asks it. */
 @Composable
-fun ChatGptChips(chatGpt: ChatGpt, onAsk: () -> Unit) {
+fun AskChatGpt(chatGpt: ChatGpt, onAsk: () -> Unit) = AssistChip(
+    onAsk,
+    { Text(stringResource(if (chatGpt.asking) R.string.chatgpt_asking else R.string.chatgpt_ask)) },
+    enabled = !chatGpt.asking,
+)
+
+/** Connects ChatGPT, and disconnects it. */
+@Composable
+fun ChatGptAccount(chatGpt: ChatGpt) {
     var explaining by remember { mutableStateOf(false) }
-    if (chatGpt.connected) {
-        AssistChip(
-            onAsk,
-            { Text(stringResource(if (chatGpt.asking) R.string.chatgpt_asking else R.string.chatgpt_ask)) },
-            enabled = !chatGpt.asking,
-        )
-        AssistChip({ explaining = true }, { Text(stringResource(R.string.chatgpt)) })
-    } else {
-        AssistChip({ explaining = true }, { Text(stringResource(R.string.chatgpt_connect)) })
-    }
+    val label = if (chatGpt.connected) R.string.chatgpt else R.string.chatgpt_connect
+    AssistChip({ explaining = true }, { Text(stringResource(label)) })
     if (!explaining) return
     AlertDialog(
         onDismissRequest = { explaining = false },

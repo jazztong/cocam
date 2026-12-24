@@ -40,7 +40,7 @@ Distances assume average adult proportions, so treat steps and centimetres as es
 
 These are common portrait conventions written as rules in `Director.kt` and `Pose.kt`. No model was trained on photographs.
 
-Two or more faces of similar size are framed as a group. "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
+Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 
 ## ChatGPT, optional
 

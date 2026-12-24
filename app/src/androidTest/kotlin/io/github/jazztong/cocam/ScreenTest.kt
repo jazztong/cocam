@@ -118,7 +118,10 @@ class ScreenTest {
     @Test
     fun explainsChatGpt() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            device.wait(Until.findObject(By.text("Connect ChatGPT")), 20_000).click()
+            device.wait(Until.findObject(By.text("More")), 20_000).click()
+            val connect = device.wait(Until.findObject(By.text("Connect ChatGPT")), 10_000)
+            saveScreenshot("more")
+            connect.click()
             assertNotNull(device.wait(Until.findObject(By.text("Continue with ChatGPT")), 10_000))
             saveScreenshot("chatgpt")
         }
@@ -223,7 +226,6 @@ class ScreenTest {
     }
 }
 
-/** The emulator reports its own slow apps in a box that covers ours. */
 /** Tests normally switch accessibility services off, and one of them is under test. */
 val automation: UiAutomation
     get() {
@@ -232,6 +234,7 @@ val automation: UiAutomation
         return InstrumentationRegistry.getInstrumentation().getUiAutomation(flags)
     }
 
+/** The emulator reports its own slow apps in a box that covers ours. */
 fun closeSystemBoxes() {
     val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     device.findObject(By.res("android:id/aerr_close"))?.click()

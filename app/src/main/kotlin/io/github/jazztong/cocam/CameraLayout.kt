@@ -33,7 +33,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jazztong.cocam.coach.Advice
@@ -87,13 +91,13 @@ class CameraActions(
     val onOpenPhoto: () -> Unit = {},
 )
 
-/** Controls sit below the picture on a narrow screen and beside it on a wide or unfolded one. */
+/** The picture takes the full width of a narrow screen. On a wide or unfolded one the controls sit beside it. */
 @Composable
 fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         if (maxWidth > 600.dp || maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Picture(state, actions, preview) }
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Picture(state, actions, preview = preview) }
                 Column(Modifier.width(280.dp).fillMaxHeight().padding(12.dp)) {
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -109,13 +113,27 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-                InstructionCard(state, Modifier.padding(horizontal = 12.dp))
-                Checks(state.advice, Modifier.padding(horizontal = 12.dp))
-                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Picture(state, actions, preview) }
-                Zooms(state, actions)
-                Shots(state, actions)
-                Options(state, actions)
+            var more by rememberSaveable { mutableStateOf(false) }
+            Column(Modifier.fillMaxSize()) {
+                InstructionCard(state, Modifier.padding(horizontal = 8.dp), compact = true)
+                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp), Alignment.Center) {
+                    Picture(state, actions, { Zooms(state, actions, compact = true) }, preview)
+                    if (more) {
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .background(Panel, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Shots(state, actions)
+                            Options(state, actions, everything = false)
+                        }
+                    }
+                }
+                Chips {
+                    NextPose(actions)
+                    state.chatGpt?.let { if (it.connected) AskChatGpt(it, actions.onAskChatGpt) }
+                    FilterChip(more, { more = !more }, { Text(stringResource(R.string.more)) })
+                }
                 Shutter(state, actions)
             }
         }
@@ -123,7 +141,9 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
 }
 
 @Composable
-private fun Picture(state: CameraState, actions: CameraActions, preview: @Composable () -> Unit) {
+private fun Picture(
+    state: CameraState, actions: CameraActions, controls: @Composable () -> Unit = {}, preview: @Composable () -> Unit,
+) {
     val zoom by rememberUpdatedState(state.zoom)
     val onZoom by rememberUpdatedState(actions.onZoom)
     Box(
@@ -139,16 +159,17 @@ private fun Picture(state: CameraState, actions: CameraActions, preview: @Compos
                 Modifier.align(Alignment.TopCenter).padding(8.dp)
                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
-                fontSize = 13.sp,
+                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { controls() }
         // The picture blinks, as a sign that the shutter was pressed.
         val blink by animateFloatAsState(if (state.saving) 0.6f else 0f, tween(120), label = "blink")
         if (blink > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = blink)))
         state.notice?.let {
             Text(
                 it,
-                Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 60.dp)
                     .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 fontSize = 15.sp, textAlign = TextAlign.Center,
@@ -165,20 +186,22 @@ private fun Picture(state: CameraState, actions: CameraActions, preview: @Compos
 }
 
 @Composable
-private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier) {
+private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier, compact: Boolean = false) {
     val resources = LocalResources.current
     val advice = state.advice
     val color = if (advice?.ready == true) Good else Adjust
     Row(
-        modifier.fillMaxWidth().heightIn(min = 84.dp).background(Panel, RoundedCornerShape(16.dp)).padding(14.dp),
+        // The same height with one line or two, so the picture does not jump.
+        modifier.fillMaxWidth().heightIn(min = if (compact) 64.dp else 84.dp)
+            .background(Panel, RoundedCornerShape(16.dp)).padding(if (compact) 8.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MoveIcon(advice?.instruction?.move, color, Modifier.size(52.dp), advice?.shot)
+        MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 36.dp else 52.dp), advice?.shot)
         Column(Modifier.weight(1f)) {
             Text(
                 advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
-                color = color, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+                color = color, fontSize = if (compact) 18.sp else 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             advice?.let(resources::detail)?.let { Text(it, color = Quiet, fontSize = 14.sp, lineHeight = 18.sp) }
         }
@@ -212,15 +235,23 @@ private fun Shots(state: CameraState, actions: CameraActions) = Chips {
 }
 
 @Composable
-private fun Options(state: CameraState, actions: CameraActions) = Chips {
+private fun NextPose(actions: CameraActions) =
     AssistChip(actions.onNextPose, { Text(stringResource(R.string.next_pose)) })
+
+/** @param everything false when the ones used most are shown elsewhere */
+@Composable
+private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips {
+    if (everything) NextPose(actions)
     FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
     FilterChip(
         state.autoShutter,
         { actions.onAutoShutter(!state.autoShutter) },
         { Text(stringResource(R.string.option_auto_shutter)) },
     )
-    state.chatGpt?.let { ChatGptChips(it, actions.onAskChatGpt) }
+    state.chatGpt?.let {
+        if (everything && it.connected) AskChatGpt(it, actions.onAskChatGpt)
+        ChatGptAccount(it)
+    }
 }
 
 @Composable
@@ -232,7 +263,7 @@ private fun Chips(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Zooms(state: CameraState, actions: CameraActions) {
+private fun Zooms(state: CameraState, actions: CameraActions, compact: Boolean = false) {
     val range = state.zoomRange
     val steps = buildList {
         if (range.start < 0.95f) add(range.start)
@@ -243,7 +274,8 @@ private fun Zooms(state: CameraState, actions: CameraActions) {
         for (step in steps) {
             val selected = step == current
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(Panel)
+                Modifier.size(if (compact) 40.dp else 48.dp).clip(CircleShape)
+                    .background(if (compact) Color.Black.copy(alpha = 0.5f) else Panel)
                     .clickable(role = Role.Button) { actions.onZoom(step) },
                 Alignment.Center,
             ) {
