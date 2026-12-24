@@ -46,7 +46,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     init {
         val start = System.nanoTime()
         // Where the AI chip finds its own part of the program.
-        Os.setenv("ADSP_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir, true)
+        if (chip == Chip.AI) Os.setenv("ADSP_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir, true)
         try {
             say("Preparing the ${chip.label}, step 1 of 3")
             encoder = open(files.encoder)

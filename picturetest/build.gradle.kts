@@ -46,6 +46,14 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "4g"
+            it.testLogging.showStandardStreams = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -57,6 +65,11 @@ dependencies {
     val onnx = "1.29.0"
     releaseImplementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:$onnx")
     debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:$onnx")
+
+    // Draws a whole picture on the build machine, which is much quicker at it than its emulator.
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:$onnx")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("junit:junit:4.13.2")
 
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")

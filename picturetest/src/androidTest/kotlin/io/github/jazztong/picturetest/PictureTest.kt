@@ -11,11 +11,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The whole way as on a phone: fetch the model, find a chip that works, and draw. The emulator only has a processor. */
+/**
+ * The way to the first step as on a phone: fetch the model, find a chip that works, load it and start to draw. The
+ * emulator needs far too long for a whole picture, so PainterTest draws that one.
+ */
 @RunWith(AndroidJUnit4::class)
 class PictureTest {
     @Test
-    fun drawsAPicture() {
+    fun startsToDraw() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val out = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")!!)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -30,18 +33,18 @@ class PictureTest {
             }
             shoot("start.png")
             read { it.findViewById<Button>(R.id.start).performClick() }
-            val end = System.currentTimeMillis() + 25 * 60_000
+            val end = System.currentTimeMillis() + 15 * 60_000
             var last = ""
             while (System.currentTimeMillis() < end) {
                 Thread.sleep(3_000)
                 val now = read { it.findViewById<TextView>(R.id.status).text.toString() }
                 if (now != last) println("PictureTest: $now")
                 last = now
-                if (read { it.findViewById<Button>(R.id.start).isEnabled }) break
+                if ("Drawing, step" in now || read { it.findViewById<Button>(R.id.start).isEnabled }) break
             }
             shoot("done.png")
             File(out, "status.txt").writeText(last)
-            assertTrue(last, "seconds for the picture" in last)
+            assertTrue(last, "Drawing, step" in last)
         }
     }
 }

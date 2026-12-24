@@ -193,12 +193,6 @@ class MainActivity : Activity() {
 
     private fun show(picture: Bitmap, view: ImageView) = runOnUiThread { view.setImageBitmap(picture) }
 
-    private fun square(photo: Bitmap): Bitmap {
-        val side = min(photo.width, photo.height)
-        val middle = Bitmap.createBitmap(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side)
-        return Bitmap.createScaledBitmap(middle, Painter.SIZE, Painter.SIZE, true)
-    }
-
     private fun pickPhoto() {
         val intent = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
         else Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
@@ -237,4 +231,11 @@ class MainActivity : Activity() {
             "A woman in the middle" to "woman_middle",
         )
     }
+}
+
+/** The middle of [photo], in the size that the model knows. */
+fun square(photo: Bitmap): Bitmap {
+    val side = min(photo.width, photo.height)
+    val middle = Bitmap.createBitmap(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side)
+    return Bitmap.createScaledBitmap(middle, Painter.SIZE, Painter.SIZE, true)
 }
