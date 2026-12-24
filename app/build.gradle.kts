@@ -13,8 +13,9 @@ android {
         applicationId = "io.github.jazztong.cocam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        val build = providers.gradleProperty("buildNumber").getOrElse("1").toInt()
+        versionCode = build
+        versionName = "0.1.$build"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -4,7 +4,6 @@ on:
   pull_request:
   push:
     branches: [master]
-    tags: ["v*"]
 
 permissions:
   contents: read
@@ -24,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :coach:test :app:lintRelease :app:assembleRelease --stacktrace
+      - run: ./gradlew :coach:test :app:lintRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk cocam.apk
       - uses: actions/upload-artifact@v7
         with:
@@ -81,8 +80,9 @@ jobs:
             app/build/outputs/connected_android_test_additional_output
             app/build/reports/androidTests
 
+  # Every merge to master becomes a release that can be opened straight from the phone.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     needs: [build, device]
     runs-on: ubuntu-latest
     permissions:
@@ -91,6 +91,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: cocam-apk
-      - run: gh release create "$GITHUB_REF_NAME" cocam.apk --repo "$GITHUB_REPOSITORY" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+      - run: gh release create "v0.1.${{ github.run_number }}" cocam.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

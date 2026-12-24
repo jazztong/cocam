@@ -31,7 +31,7 @@ Pictures are analysed on the phone and saved to `DCIM/CoCam`. The app never uplo
 
 ## Install
 
-Copy `cocam.apk` from the latest release, or from the `cocam-apk` artifact of a CI run, to the phone and open it. Allow installs from that source when asked.
+On the phone, open the [latest release](https://github.com/jazztong/cocam/releases/latest), download `cocam.apk` and open it. Allow installs from that source when asked.
 
 The APK is signed with the debug key in this repository, so anyone can sign an update to it. Only install builds from here, and use a private key before publishing to a store.
 
