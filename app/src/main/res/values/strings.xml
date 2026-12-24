@@ -29,7 +29,7 @@
     <string name="wait_for_eyes">Wait, eyes are closed</string>
     <string name="shoot">Perfect. Take the photo!</string>
 
-    <string name="why_zoom">Then step back. Faces look stretched up close.</string>
+    <string name="why_zoom">You are very close, and that stretches faces</string>
     <string name="why_height_full">Waist height keeps their legs long</string>
     <string name="why_height_half">Hold it level with their chest</string>
     <string name="why_height_close">Hold it level with their eyes</string>
@@ -50,8 +50,8 @@
     <string name="check_light">Light</string>
 
     <string name="shot_auto">Auto</string>
-    <string name="shot_full">Full body</string>
-    <string name="shot_half">Half body</string>
+    <string name="shot_full">Full</string>
+    <string name="shot_half">Half</string>
     <string name="shot_close">Close-up</string>
     <string name="shot_group">Group</string>
 

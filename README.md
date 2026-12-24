@@ -6,6 +6,11 @@ Point it at someone and it gives one instruction at a time, such as "Take 2 step
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 
+<p>
+  <img src="https://raw.githubusercontent.com/jazztong/cocam/screenshots/cover_full_body.png" height="420" alt="Folded: take 2 steps back">
+  <img src="https://raw.githubusercontent.com/jazztong/cocam/screenshots/inner_half_body.png" height="420" alt="Unfolded: take 1 step back">
+</p>
+
 ## What it checks
 
 | Check | How |

@@ -4,11 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -192,9 +192,9 @@ private fun Options(state: CameraState, actions: CameraActions) = Chips {
 
 @Composable
 private fun Chips(content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        Arrangement.spacedBy(8.dp),
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) { content() }
 }
 

@@ -38,7 +38,10 @@ import io.github.jazztong.cocam.coach.Light
 import io.github.jazztong.cocam.coach.Placement
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.focalOverHeight
-import java.util.concurrent.Executors
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.hypot
 
 /** Runs the camera and keeps the coach's latest advice as Compose state. */
@@ -64,7 +67,11 @@ class CameraSession(private val context: Context) {
     @Volatile var placement = Placement.CENTER
 
     private val main = ContextCompat.getMainExecutor(context)
-    private val worker = Executors.newSingleThreadExecutor()
+
+    // Never shut down: a detection still finishing after close() would crash on a stopped executor.
+    // Its one thread ends by itself when idle.
+    private val worker = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue())
+        .apply { allowCoreThreadTimeOut(true) }
     private val detector = PersonDetector(worker)
     private val tilt = TiltSensor(context)
     private val coach = Coach()
@@ -85,6 +92,9 @@ class CameraSession(private val context: Context) {
     @Volatile private var lensMm = DEFAULT_LENS_MM
     @Volatile private var displayRotation = Surface.ROTATION_0
     @Volatile private var closed = false
+
+    /** Only touched on [worker]. */
+    private var detecting = false
 
     suspend fun start(owner: LifecycleOwner, view: PreviewView) {
         try {
@@ -150,9 +160,7 @@ class CameraSession(private val context: Context) {
         closed = true
         provider?.unbind(preview, capture, analysis)
         analysis.clearAnalyzer()
-        // Queued last, after any frame already being analysed.
-        worker.execute { detector.close() }
-        worker.shutdown()
+        worker.execute { if (!detecting) detector.close() }
     }
 
     @OptIn(ExperimentalGetImage::class)
@@ -173,8 +181,14 @@ class CameraSession(private val context: Context) {
         val time = proxy.imageInfo.timestamp / 1_000_000
         val ratio = zoom
 
+        detecting = true
         detector.detect(InputImage.fromMediaImage(media, rotation)).addOnCompleteListener(DIRECT) { task ->
+            detecting = false
             proxy.close()
+            if (closed) {
+                detector.close()
+                return@addOnCompleteListener
+            }
             if (!task.isSuccessful) return@addOnCompleteListener
             val people = task.result
             val frame = Frame(
@@ -215,6 +229,6 @@ class CameraSession(private val context: Context) {
         const val TAG = "CoCam"
         const val DEFAULT_LENS_MM = 23f
         const val FULL_FRAME_DIAGONAL_MM = 43.27f
-        val DIRECT = java.util.concurrent.Executor { it.run() }
+        val DIRECT = Executor { it.run() }
     }
 }
