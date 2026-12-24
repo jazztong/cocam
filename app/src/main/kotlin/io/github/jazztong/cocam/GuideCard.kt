@@ -126,7 +126,7 @@ fun GuideCard(
         } else if (chatGpt.useful) {
             BarButton(if (chatGpt.busy) "…" else stringResource(R.string.guide_ask), stringResource(R.string.chatgpt_ask), actions.onAsk)
         }
-        BarButton(if (menu) "▴" else "•••", stringResource(R.string.guide_menu)) { actions.onMenu(!menu) }
+        BarButton(if (menu) stringResource(R.string.chatgpt_close) else "•••", stringResource(R.string.guide_menu)) { actions.onMenu(!menu) }
     }
     val choices = @Composable { GuideMenu(shot, zoom, settings, sampleShown, actions) }
 
@@ -150,7 +150,7 @@ fun GuideCard(
             }
         } else {
             Column(
-                card.height(if (menu) 360.dp else 104.dp).turned(-turn).fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
+                card.height(if (menu) 440.dp else 104.dp).turned(-turn).fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
                 Arrangement.spacedBy(8.dp),
                 Alignment.CenterHorizontally,
             ) {
@@ -247,9 +247,10 @@ private fun CardText(advice: Advice?, settings: CameraSettings, chatGpt: ChatGpt
         } else if (mode != null && left > 0) {
             Text(
                 stringResource(R.string.camera_switch, mode), color = Color.White,
-                fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
+                maxLines = if (lines > 3) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
-            left--
+            left -= if (lines > 3) 2 else 1
         }
         if (advice == null || left < 1) return@Column
         val box = if (advice.box != null && !advice.ready) stringResource(R.string.fill_with_box) else null

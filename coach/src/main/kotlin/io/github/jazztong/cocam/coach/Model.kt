@@ -156,12 +156,4 @@ data class Advice(
             val top = subject.top - target.top * scale
             return Box(left, top, left + scale, top + scale)
         }
-
-    /** The way to turn, whatever else is wrong. */
-    val sideways: Move?
-        get() {
-            if (subject == null || target == null) return null
-            val dx = subject.centerX - target.centerX
-            return if (dx > 0.08f) Move.AIM_RIGHT else if (dx < -0.08f) Move.AIM_LEFT else null
-        }
 }

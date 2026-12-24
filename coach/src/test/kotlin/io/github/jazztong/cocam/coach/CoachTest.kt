@@ -457,7 +457,6 @@ class FramingTest {
         val framing = advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).framing!!
         assertEquals(0f, framing.left, 0.001f)
         assertEquals(1f, framing.bottom, 0.001f)
-        assertNull(advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).sideways)
     }
 
     @Test fun `someone small on the right gets a small box there`() {
@@ -466,7 +465,6 @@ class FramingTest {
         assertEquals(0.5f, framing.left, 0.001f)
         assertEquals(1f, framing.right, 0.001f)
         assertEquals(0.35f, framing.top, 0.001f)
-        assertEquals(Move.AIM_RIGHT, advice.sideways)
     }
 }
 

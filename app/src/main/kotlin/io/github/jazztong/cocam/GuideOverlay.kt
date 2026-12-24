@@ -52,7 +52,7 @@ fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier,
         val target = advice?.target
         if (advice != null && boxed) {
             box?.value?.let { frameBox(it.on(size), if (advice.ready) Good else Adjust, thirds = advice.sunset) }
-            aimArrow(advice.sideways ?: advice.instruction.move)
+            aimArrow(advice.instruction.move)
         } else if (target != null) {
             val color = if (advice.ready) Good else Color.White
             when {

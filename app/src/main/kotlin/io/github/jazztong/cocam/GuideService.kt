@@ -183,6 +183,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun open(menu: Boolean) {
         this.menu = menu
         reader?.paused = menu
+        // They would lie on top of it.
+        listOfNotNull(guide, thumb).forEach { it.visibility = if (menu) View.INVISIBLE else View.VISIBLE }
     }
 
     /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
@@ -404,7 +406,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 // The guide may have been stopped in the meantime.
                 if (this.reader !== reader) return@post
                 taking = false
-                if (photo == null || from == null) timing.forget()
+                if (photo == null || from == null || menu) timing.forget()
                 else if (thumbWanted && made == null) showThumb(Sample(photo, from.advice, from.turn), from.area, reader)
             }
         }.start()
@@ -446,7 +448,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             }
             val from = seen.takeIf { reader.clear }
             val picture = reader.picture()
-            hidden.forEach { it.visibility = View.VISIBLE }
+            hidden.forEach { it.visibility = if (menu && it !== card) View.INVISIBLE else View.VISIBLE }
             use(from, picture)
         }
         whenClean()
