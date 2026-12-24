@@ -11,8 +11,6 @@ from diffusers import DreamLiteMobilePipeline
 
 PLACES = ("https://raw.githubusercontent.com/calda/desktop-wallpapers/57879d4f4ada2993b1a7f61d15bc242a6a04374b/"
           "Desktop%20Wallpapers/")
-PEOPLE = ("https://raw.githubusercontent.com/CMU-Perceptual-Computing-Lab/openpose/"
-          "5c5d96523ef917bd30301245fdc8343937cae48d/examples/media/COCO_val2014_000000000")
 JETSON = ("https://raw.githubusercontent.com/dusty-nv/jetson-inference/45da40a8f3c180191b269f57f736caaa025b8a69/"
           "data/images/")
 
@@ -23,10 +21,6 @@ SHOTS = [
      "a man standing on the right side, full body, walking and looking back at the camera"),
     ("path_person", JETSON + "trail_2.jpg",
      "a woman walking on the path toward the camera, full body, smiling, natural pose"),
-    ("suit_pose", PEOPLE + "459.jpg",
-     "the same person smiling with a relaxed pose and arms crossed"),
-    ("sofa_closer", PEOPLE + "536.jpg",
-     "the same people sitting closer together, all smiling at the camera"),
     ("square_sunset", PLACES + "Kotor%20I.jpeg",
      "warm golden hour light, and a couple standing at the bottom looking at the view"),
 ]
