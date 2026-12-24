@@ -26,6 +26,12 @@ class StandIn(keys: InputStream, private val picture: ByteArray) : Closeable {
     var plan = "plus"
     var overLimit = false
 
+    /** Models that OpenAI lists but does not let this account use. */
+    var refused = emptySet<String>()
+
+    /** The models that Codex asked. */
+    val models = CopyOnWriteArrayList<String>()
+
     /** The paths that Codex asked for. */
     val asked = CopyOnWriteArrayList<String>()
 
@@ -119,11 +125,30 @@ class StandIn(keys: InputStream, private val picture: ByteArray) : Closeable {
         }
         path.endsWith("/responses") && overLimit -> 429 to JSONObject()
             .put("error", JSONObject().put("type", "usage_limit_reached").put("message", "limit")).toString()
-        path.endsWith("/responses") -> 200 to answer(done = "function_call_output" in body)
+        path.endsWith("/responses") -> {
+            val model = JSONObject(body).getString("model")
+            models += model
+            when {
+                model in refused -> 400 to JSONObject().put(
+                    "error", JSONObject().put("code", "model_not_found").put("message", "The '$model' model is not supported"),
+                ).toString()
+                // A model can only call what it was offered.
+                !offersPictures(JSONObject(body)) -> 400 to JSONObject().put("detail", "No tool for pictures").toString()
+                else -> 200 to answer(done = "function_call_output" in body)
+            }
+        }
         "/images/" in path -> 200 to JSONObject().put("created", 1).put(
             "data", JSONArray().put(JSONObject().put("b64_json", Base64.getEncoder().encodeToString(picture))),
         ).toString()
         else -> 404 to "{}"
+    }
+
+    private fun offersPictures(request: JSONObject): Boolean {
+        val input = request.getJSONArray("input")
+        val holders = (0 until input.length()).map(input::getJSONObject) + request
+        return holders.mapNotNull { it.optJSONArray("tools") }.any { tools ->
+            (0 until tools.length()).map(tools::getJSONObject).any { it.optString("name") == "image_gen" }
+        }
     }
 
     /** The model first calls the tool that makes the picture, then says that it is done. */

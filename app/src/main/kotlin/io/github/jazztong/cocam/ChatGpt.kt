@@ -205,9 +205,9 @@ class ChatGpt private constructor(private val context: Context) {
     }
 }
 
-/** Sharp enough for ChatGPT, and quick to send. */
+/** Sharp enough for ChatGPT, and quick to send and to look at. */
 fun smaller(picture: Bitmap): Bitmap {
-    val scale = 1024f / max(picture.width, picture.height)
+    val scale = 768f / max(picture.width, picture.height)
     return if (scale >= 1) picture
     else picture.scale((picture.width * scale).roundToInt(), (picture.height * scale).roundToInt())
 }

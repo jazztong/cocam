@@ -64,6 +64,7 @@ class CodexTest {
 
     private val home: File = Files.createTempDirectory("codex").toFile()
     private var planType = "plus"
+    private val models = mutableListOf<String>()
 
     @After
     fun clear() {
@@ -80,7 +81,11 @@ class CodexTest {
                 "account/login/start" ->
                     result("""{"loginId":"one","authUrl":"https://auth.openai.com/x"}""") +
                         """{"method":"account/login/completed","params":{"loginId":"one","success":true}}"""
-                "thread/start" -> result("""{"thread":{"id":"t"}}""")
+                "model/list" -> result(MODELS.replace("\n", ""))
+                "thread/start" -> {
+                    models += message.getJSONObject("params").getString("model")
+                    result("""{"thread":{"id":"t"}}""")
+                }
                 "turn/start" -> turn(id)
                 else -> emptyList()
             }
@@ -111,6 +116,20 @@ class CodexTest {
     }
 
     @Test
+    fun goesOnWithTheNextModelWhenOneIsRefused() {
+        val codex = codex { id ->
+            val end = if (models.last() == "gpt-9-luna") {
+                """{"method":"turn/completed","params":{"turn":{"error":{"message":"No","codexErrorInfo":"modelNotFound"}}}}"""
+            } else {
+                """{"method":"item/completed","params":{"item":{"type":"imageGeneration","result":"AQID"}}}"""
+            }
+            listOf("""{"id":$id,"result":{}}""", end)
+        }
+        repeat(2) { assertArrayEquals(byteArrayOf(1, 2, 3), codex.draw(byteArrayOf(9), "a photo")) }
+        assertEquals("the quickest first, then the one that worked", listOf("gpt-9-luna", "gpt-9-sol", "gpt-9-sol"), models)
+    }
+
+    @Test
     fun saysWhyThereIsNoPicture() {
         fun failing(info: String) = troubleOf {
             codex { id ->
@@ -122,7 +141,7 @@ class CodexTest {
             }.draw(byteArrayOf(9), "a photo")
         }
         assertEquals(Trouble.LIMIT_REACHED, failing("\"usageLimitExceeded\"").trouble)
-        assertEquals(Trouble.OUTDATED, failing("\"modelNotFound\"").trouble)
+        assertEquals(Trouble.REFUSED, failing("\"modelNotFound\"").trouble)
         val other = failing("""{"httpConnectionFailed":{"httpStatusCode":500}}""")
         assertEquals(Trouble.NO_PICTURE, other.trouble)
         assertTrue(other.detail, other.detail.startsWith("Sorry"))
@@ -192,5 +211,12 @@ class CodexTest {
         }
         assertTrue("invented adult" in wishFor(portrait.copy(subject = null)))
         assertTrue("no people" in wishFor(Advice(Instruction(Move.SHOOT), Shot.VIEW)))
+    }
+
+    private companion object {
+        const val MODELS = """{"data":[
+            {"model":"gpt-9-sol","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"}]},
+            {"model":"gpt-8-luna","hidden":true},
+            {"model":"gpt-9-luna","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"}]}]}"""
     }
 }

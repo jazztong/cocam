@@ -159,6 +159,7 @@ class Pictures(
         Trouble.FREE_PLAN -> R.string.pictures_free_plan
         Trouble.LIMIT_REACHED -> R.string.chatgpt_limit
         Trouble.OUTDATED -> R.string.pictures_outdated
+        Trouble.REFUSED -> R.string.pictures_refused
         Trouble.NO_PICTURE -> R.string.pictures_none
         Trouble.TOO_SLOW -> R.string.pictures_slow
     }

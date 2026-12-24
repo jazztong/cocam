@@ -77,6 +77,7 @@ class PicturesTest {
     fun signsInAndMakesAPicture() {
         codex.signIn(openAi::agree)
         assertTrue(codex.signedIn)
+        openAi.refused = setOf("gpt-6-luna")
 
         var pictures: Pictures? = null
         var picture: Bitmap? = null
@@ -96,6 +97,8 @@ class PicturesTest {
         assertEquals(300, picture?.width)
         assertEquals(Color.RED, picture?.get(10, 10))
         assertTrue("${openAi.asked}", openAi.asked.any { it.endsWith("/images/edits") })
+        assertEquals("gpt-6-luna", openAi.models.first())
+        assertTrue("${openAi.models}", openAi.models.any { it != "gpt-6-luna" })
         // The sign-in can be taken away again.
         codex.signOut()
         assertFalse(codex.signedIn)

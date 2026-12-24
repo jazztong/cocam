@@ -12,41 +12,44 @@ import java.util.Base64
 
 /** Asks ChatGPT to plan the shot from one picture. Calls block. */
 class Adviser(private val http: Http, private val account: Account) {
-    private var model: String? = null
+    private var models = emptyList<String>()
 
     fun plan(jpeg: ByteArray): Plan {
         val headers = mapOf("Authorization" to "Bearer ${account.accessToken()}", "Content-Type" to "application/json")
-        val model = model ?: firstModel(headers).also { model = it }
+        if (models.isEmpty()) models = modelsOf(headers)
         val picture = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", "Plan this photo."))
             .put(JSONObject().put("type", "input_image").put("image_url", picture))
         val body = JSONObject()
-            .put("model", model)
+            .put("reasoning", JSONObject().put("effort", "low"))
             .put("store", false)
             .put("stream", true)
             .put("instructions", INSTRUCTIONS)
             .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-        val reply = http.send("$API/responses", headers, body.toString())
-        if (reply.code != 200) {
-            // The model may have been withdrawn, so look again next time.
-            this.model = null
-            throw refusal(reply)
+        while (true) {
+            val reply = http.send("$API/responses", headers, body.put("model", models.first()).toString())
+            if (reply.code == 200) return read(answerOf(reply))
+            // The model may have been withdrawn, so go on with the next one, and look again once there is none.
+            val another = reply.code == 400 || reply.code == 404
+            models = if (another) models.drop(1) else emptyList()
+            if (models.isEmpty()) throw refusal(reply)
         }
-        return read(answerOf(reply))
     }
 
     fun forgetModel() {
-        model = null
+        models = emptyList()
     }
 
-    private fun firstModel(headers: Map<String, String>): String {
+    /** The quickest ones, since someone is standing there and waiting. */
+    private fun modelsOf(headers: Map<String, String>): List<String> {
         val reply = http.send("$API/models", headers, null)
         if (reply.code != 200) throw refusal(reply)
         val models = JSONObject(reply.text()).optJSONArray("models") ?: JSONArray()
         return (0 until models.length()).map(models::getJSONObject)
-            .firstOrNull { it.optString("visibility") == "list" }?.optString("slug")
-            ?: throw CloudException(Problem.NOT_ELIGIBLE, "no models")
+            .filter { it.optString("visibility") == "list" }.map { it.getString("slug") }
+            .quickestFirst { it }.take(MODELS_TRIED)
+            .ifEmpty { throw CloudException(Problem.NOT_ELIGIBLE, "no models") }
     }
 
     private fun refusal(reply: Reply): CloudException {
@@ -86,6 +89,7 @@ class Adviser(private val http: Http, private val account: Account) {
 
     companion object {
         private const val API = "https://api.openai.com/v1"
+        private const val MODELS_TRIED = 3
 
         private val INSTRUCTIONS = """
             You are a professional portrait photographer directing someone with a phone.

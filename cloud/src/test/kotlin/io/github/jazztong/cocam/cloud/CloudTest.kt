@@ -30,6 +30,7 @@ class CloudTest {
         var scope = "openid chatgpt.tokens.use.direct"
         var refresh = 200
         var answer = 200 to ""
+        var withdrawn = ""
         val calls = mutableListOf<Triple<String, Map<String, String>, String?>>()
 
         override fun send(url: String, headers: Map<String, String>, body: String?): Reply {
@@ -44,7 +45,8 @@ class CloudTest {
                     200 to """{"access_token":"first","refresh_token":"r1","expires_in":3600,"scope":"$scope","id_token":"$id"}"""
                 }
                 url.endsWith("/models") ->
-                    200 to """{"models":[{"slug":"hidden","visibility":"hide"},{"slug":"seen","visibility":"list"}]}"""
+                    200 to """{"models":[{"slug":"hidden","visibility":"hide"},{"slug":"seen","visibility":"list"},{"slug":"new-luna","visibility":"list"}]}"""
+                url.endsWith("/responses") && JSONObject(body!!).getString("model") == withdrawn -> 400 to "{}"
                 url.endsWith("/responses") -> answer
                 else -> 200 to ""
             }
@@ -158,9 +160,17 @@ class CloudTest {
         val (_, headers, body) = server.calls.last()
         assertEquals("Bearer first", headers["Authorization"])
         val sent = JSONObject(body!!)
-        assertEquals("seen", sent.getString("model"))
+        assertEquals("the quick one", "new-luna", sent.getString("model"))
         assertFalse(sent.getBoolean("store"))
         assertTrue(sent.getBoolean("stream"))
+    }
+
+    @Test fun `goes on with another model when one is withdrawn`() {
+        signIn()
+        server.withdrawn = "new-luna"
+        server.answer = 200 to "data: {\"type\":\"response.output_text.delta\",\"delta\":\"{}\"}\n\ndata: {\"type\":\"response.completed\"}\n\n"
+        assertEquals(Scene.PLAIN, Adviser(server, account).plan(byteArrayOf()).scene)
+        assertEquals("seen", JSONObject(server.calls.last().third!!).getString("model"))
     }
 
     @Test fun `odd answers fall back or fail cleanly`() {

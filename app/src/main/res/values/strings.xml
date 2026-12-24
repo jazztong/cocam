@@ -165,7 +165,8 @@
     <string name="pictures_sign_in_failed">Signing in to Codex did not work. Please try again.</string>
     <string name="pictures_signed_out">Codex is signed out. Please set up pictures again.</string>
     <string name="pictures_free_plan">OpenAI makes pictures here only with a paid ChatGPT plan, and this account is on Free.</string>
-    <string name="pictures_outdated">OpenAI no longer accepts the Codex in this app. Install a newer Co Cam.</string>
+    <string name="pictures_outdated">OpenAI answered in a way that this Co Cam does not know. Install a newer Co Cam.</string>
+    <string name="pictures_refused">OpenAI refused the models that Co Cam tried for the picture. Tap “ChatGPT” to see why.</string>
     <string name="pictures_none">ChatGPT did not make a picture. Try again.</string>
     <string name="pictures_slow">ChatGPT took too long. Try again.</string>
     <string name="pictures_no_view">There was no view of the scene to draw from. Try again.</string>
