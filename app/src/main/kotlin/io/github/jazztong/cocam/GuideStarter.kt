@@ -13,6 +13,10 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,8 +25,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 
 /** Explains the smart guide, asks for what it needs, then opens the phone's camera under it. */
 @Composable
@@ -60,7 +66,15 @@ fun rememberGuideStarter(): () -> Unit {
             title = { Text(stringResource(R.string.guide_title)) },
             text = {
                 val next = if (allowed) "" else "\n\n" + stringResource(R.string.guide_overlay_step)
-                Text(stringResource(R.string.guide_explain) + next)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.guide_explain) + next)
+                    if (CameraControl.running == null && CameraControl.isOffered(context)) {
+                        Text(stringResource(R.string.control_offer), Modifier.padding(top = 20.dp))
+                        TextButton({ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
+                            Text(stringResource(R.string.control_open))
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton({

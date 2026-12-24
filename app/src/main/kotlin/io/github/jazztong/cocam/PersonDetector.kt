@@ -35,7 +35,7 @@ class PersonDetector(private val executor: Executor) : Closeable {
     private val faces = FaceDetection.getClient(
         FaceDetectorOptions.Builder()
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-            .setMinFaceSize(0.04f)
+            .setMinFaceSize(0.03f)
             .setExecutor(executor)
             .build(),
     )

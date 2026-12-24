@@ -50,6 +50,7 @@ enum class Scene(
  * @param sideX where to stand when off-centre
  * @param postures best first
  * @param tip a direction in words, when someone wiser than this file had one
+ * @param sightX where the main sight was in the picture that the plan is based on
  */
 data class Plan(
     val scene: Scene = Scene.PLAIN,
@@ -58,7 +59,11 @@ data class Plan(
     val sideX: Float = 1f / 3,
     val postures: List<Posture> = scene.postures,
     val tip: String? = null,
-)
+    val sightX: Float? = null,
+) {
+    /** Whether to frame the place itself while nobody is there. Elsewhere an empty frame waits for a person. */
+    val framesPlace get() = shot == Shot.VIEW || shot == null && scene == Scene.SCENERY
+}
 
 /** Decides on a [Plan] from what the place looks like. Remembers, so the plan does not jump around. */
 class Director {

@@ -14,6 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Gravity
@@ -31,7 +32,12 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.jazztong.cocam.coach.Operator
+import io.github.jazztong.cocam.coach.Panel
 import io.github.jazztong.cocam.coach.Shot
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /** The smart guide: floats over the phone's camera app and coaches from what is on the screen. */
@@ -48,10 +54,15 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var reader: ScreenReader? = null
     private var guide: View? = null
     private var card: View? = null
+    private var screenHeight = 0
 
     private var seen by mutableStateOf<ScreenAdvice?>(null)
     private var shot by mutableStateOf(Shot.AUTO)
     private var zoom by mutableFloatStateOf(1f)
+
+    private var operating: ScheduledExecutorService? = null
+    private var automatic by mutableStateOf(true)
+    private var stuck by mutableStateOf(false)
 
     private val screenChanges = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -101,9 +112,42 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         displays.registerDisplayListener(screenChanges, main)
         measure()
         showWindows()
+        val operator = Operator()
+        operating = Executors.newSingleThreadScheduledExecutor().also {
+            it.scheduleWithFixedDelay({ operate(operator) }, 1000, 700, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
+    private fun operate(operator: Operator) {
+        val control = CameraControl.running ?: return
+        val look = control.look() ?: return
+        val panel = Panel.read(look.controls)
+        val advice = seen?.advice
+        // Not while waiting for someone, so the camera is left alone until it is needed.
+        val tap = if (automatic && advice?.framing != null) {
+            operator.next(panel, advice.mode, advice.zoom, SystemClock.elapsedRealtime())
+        } else {
+            null
+        }
+        val guide = reader?.guide
+        if (tap != null && advice != null && guide != null) {
+            guide.keepShotAt(zoom)
+            control.tap(look.node(tap))
+        }
+        val stuckNow = operator.stuck
+        main.post {
+            stuck = stuckNow
+            panel.zoom?.let {
+                zoom = it
+                reader?.zoom = it
+            }
+        }
     }
 
     private fun end() {
+        operating?.shutdown()
+        operating = null
         displays.unregisterDisplayListener(screenChanges)
         tilt.stop()
         reader?.close()
@@ -122,6 +166,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         // The newer replacement needs a visual context, which a service lacks on older versions.
         @Suppress("DEPRECATION")
         display.getRealMetrics(size)
+        screenHeight = size.heightPixels
         reader?.displayRotation = display.rotation
         reader?.watch(size.widthPixels, size.heightPixels, size.densityDpi)
     }
@@ -138,11 +183,12 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         guide = compose { ScreenGuide(seen) }.also { windows.addView(it, guideParams) }
 
         val cardParams = params(WindowManager.LayoutParams.MATCH_PARENT, 0).apply {
-            y = (40 * resources.displayMetrics.density).roundToInt()
+            y = (CARD_TOP_DP * resources.displayMetrics.density).roundToInt()
         }
         card = compose {
             GuideCard(
                 advice = seen?.advice,
+                turn = seen?.turn ?: 0,
                 shot = shot,
                 zoom = zoom,
                 onShot = {
@@ -154,16 +200,30 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     reader?.zoom = it
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
+                settings = CameraSettings(
+                    automatic = CameraControl.running != null && automatic && !stuck,
+                    onToggle = if (CameraControl.running == null) null else ({ automatic = !automatic }),
+                ),
                 chatGpt = ChatGpt.get(this),
-                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture, it.guide) } },
+                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture(), it.guide) } },
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
                     cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
                     card?.let { windows.updateViewLayout(it, cardParams) }
+                    cover(cardParams.y)
                 },
                 onClose = ::stopSelf,
             )
-        }.also { windows.addView(it, cardParams) }
+        }.also {
+            it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cover(cardParams.y) }
+            windows.addView(it, cardParams)
+        }
+    }
+
+    /** Tells the reader which rows of the screen the card hides. */
+    private fun cover(top: Int) {
+        val height = card?.height ?: return
+        if (screenHeight > 0) reader?.covered = top.toFloat() / screenHeight..(top + height).toFloat() / screenHeight
     }
 
     private fun params(width: Int, flags: Int) = WindowManager.LayoutParams(
@@ -207,6 +267,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private const val EXTRA_CONSENT = "consent"
         private const val CHANNEL = "guide"
         private const val NOTIFICATION_ID = 1
+
+        /** Leaves the card inside the black bar that most camera apps have above their picture. */
+        private const val CARD_TOP_DP = 34
 
         /** @param consent what Android returned when the user agreed to share the screen */
         fun start(context: Context, result: Int, consent: Intent) {

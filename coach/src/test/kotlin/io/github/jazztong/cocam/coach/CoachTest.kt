@@ -135,9 +135,15 @@ class CoachTest {
         assertEquals("a face is still a portrait", Shot.CLOSE_UP, advise(goodClose, Shot.AUTO, Plan(Scene.SCENERY)).shot)
     }
 
+    @Test fun `a zoom set by the app does not change the shot`() {
+        val near = goodHalf.copy(zoom = 4f).frame(0)
+        assertEquals(Shot.CLOSE_UP, Coach().advise(near).shot)
+        assertEquals(Shot.HALF_BODY, Coach().advise(near.copy(chosenZoom = 2f)).shot)
+    }
+
     @Test fun `an empty place shows where to stand`() {
         val empty = goodFull.frame(0).copy(body = null, faces = emptyList())
-        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, sideX = 2f / 3))
+        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, Shot.SCENIC, sideX = 2f / 3))
         assertEquals(Move.STAND_HERE, advice.instruction.move)
         assertEquals(2f / 3, advice.target!!.centerX, 0.01f)
         assertEquals(Posture.WALKING, advice.posture)
@@ -225,12 +231,21 @@ class CoachTest {
 
 class TiltTest {
     @Test fun `upright phone is level in every display rotation`() {
-        listOf(Triple(0f, 9.8f, 0), Triple(-9.8f, 0f, 1), Triple(0f, -9.8f, 2), Triple(9.8f, 0f, 3))
+        listOf(Triple(0f, 9.8f, 0), Triple(9.8f, 0f, 1), Triple(0f, -9.8f, 2), Triple(-9.8f, 0f, 3))
             .forEach { (x, y, turns) ->
                 val tilt = Tilt.fromGravity(x, y, 0f, turns)!!
                 assertEquals(0f, tilt.rollDeg, 0.01f)
                 assertEquals(0f, tilt.pitchDeg, 0.01f)
             }
+    }
+
+    @Test fun `leaning left reads the same however the phone is held`() {
+        // Ten degrees counterclockwise from each way of holding it.
+        for (turns in 0..3) {
+            val angle = Math.toRadians(turns * 90.0 + 10)
+            val tilt = Tilt.fromGravity((9.8 * Math.sin(angle)).toFloat(), (9.8 * Math.cos(angle)).toFloat(), 0f, turns)!!
+            assertEquals("held $turns", 10f, tilt.rollDeg, 0.01f)
+        }
     }
 
     @Test fun `screen facing the sky means the camera points down`() {
@@ -294,13 +309,46 @@ class ViewfinderTest {
     @Test fun `a dark person does not split the picture`() =
         assertBox(photo, Viewfinder().update(screen(photo, dark = Box(0.35f, 0.3f, 0.7f, 0.7f)), w, h))
 
+    @Test fun `black clothes from side to side do not cut the picture`() =
+        assertBox(photo, Viewfinder().update(screen(photo, dark = Box(0.1f, 0.3f, 1f, 0.42f)), w, h))
+
     @Test fun `keeps the last picture through a passing screen`() {
         val finder = Viewfinder()
         finder.update(screen(photo), w, h)
         assertBox(photo, finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h))
         assertBox(photo, finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h))
-        repeat(4) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        repeat(20) { finder.update(screen(photo), w, h) }
+        assertBox(photo, finder.area)
+        repeat(20) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
         assertBox(Box(0f, 0f, 1f, 1f), finder.area)
+    }
+
+    @Test fun `settles on the picture after another app filled the screen`() {
+        val finder = Viewfinder()
+        repeat(5) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        repeat(40) { finder.update(screen(photo), w, h) }
+        assertBox(photo, finder.area)
+    }
+
+    @Test fun `forgets a picture that is gone`() {
+        val finder = Viewfinder()
+        finder.update(screen(photo), w, h)
+        repeat(60) { finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h) }
+        assertNull(finder.area)
+    }
+
+    @Test fun `the guide's own card may hide an edge or lie on the picture`() {
+        for (card in listOf(0.05f..0.17f, 0.3f..0.4f, 0.4f..0.55f)) {
+            val hiding = Box(0f, card.start, 1f, card.endInclusive)
+            assertBox(photo, Viewfinder().update(screen(photo, dark = hiding), w, h, card))
+        }
+    }
+
+    @Test fun `dark things light up as the phone moves`() {
+        val finder = Viewfinder()
+        val dark = listOf(Box(0f, 0.3f, 0.8f, 0.5f), Box(0.2f, 0.15f, 1f, 0.3f))
+        repeat(4) { finder.update(screen(photo, dark = dark[it % 2]), w, h) }
+        assertBox(photo, finder.area)
     }
 }
 
@@ -345,5 +393,174 @@ class DirectorTest {
         director.plan(emptyMap(), picture(busyLeft = true), false)
         val after = List(20) { director.plan(emptyMap(), picture(busyLeft = false), true) }.last()
         assertEquals(2f / 3, after.sideX, 0.01f)
+    }
+}
+
+class HeldTest {
+    @Test fun `knows which side is up`() {
+        assertEquals(0, Tilt.quarterTurns(0f, 9.8f, 0f, 2))
+        assertEquals("top to the left", 1, Tilt.quarterTurns(9.8f, 0f, 1f, 0))
+        assertEquals("top to the right", 3, Tilt.quarterTurns(-9.8f, 0f, 1f, 0))
+        assertEquals(2, Tilt.quarterTurns(0f, -9.8f, 0f, 0))
+        assertEquals("flat on a table", 1, Tilt.quarterTurns(0.5f, 1f, 9.7f, 1))
+        assertEquals("halfway", 1, Tilt.quarterTurns(6.9f, 6.9f, 0f, 1))
+    }
+}
+
+class PersonFilterTest {
+    private fun body(x: Float) = Body(Pt(x, 0.3f), Pt(x, 0.4f), 0.15f, Pt(x, 0.6f))
+    private fun face(x: Float) = Face(Box(x - 0.05f, 0.25f, x + 0.05f, 0.35f))
+
+    @Test fun `a body without a face is not a person`() =
+        assertNull(PersonFilter().check(body(0.5f), listOf(face(0.9f)), 0))
+
+    @Test fun `legs squeezed under a large face are not believed`() {
+        // The torso would be shorter than the face is high.
+        val large = Face(Box(0.35f, 0.15f, 0.65f, 0.45f))
+        assertNull(PersonFilter().check(body(0.5f), listOf(large), 0)!!.hip)
+        assertTrue(PersonFilter().check(body(0.5f), listOf(face(0.5f)), 0)!!.hip != null)
+        // Hips where they should be, but no room for legs below them.
+        val halfBody = Body(Pt(0.5f, 0.3f), Pt(0.5f, 0.45f), 0.3f, Pt(0.5f, 0.85f), Pt(0.5f, 0.97f))
+        val seen = PersonFilter().check(halfBody, listOf(Face(Box(0.4f, 0.2f, 0.6f, 0.42f))), 0)!!
+        assertTrue(seen.hip != null && seen.ankle == null)
+    }
+
+    @Test fun `someone who turns away stays a person`() {
+        val filter = PersonFilter()
+        assertTrue(filter.check(body(0.5f), listOf(face(0.5f)), 0) != null)
+        assertTrue(filter.check(body(0.55f), emptyList(), 100) != null)
+        assertNull("somewhere else", filter.check(body(0.9f), emptyList(), 200))
+        assertNull("much later", filter.check(body(0.55f), emptyList(), 2000))
+    }
+}
+
+class FramingTest {
+    private fun advice(subject: Box) =
+        Advice(Instruction(Move.SHOOT), Shot.HALF_BODY, subject = subject, target = Box(0.2f, 0.1f, 0.8f, 0.9f))
+
+    @Test fun `someone placed well fills the picture`() {
+        val framing = advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).framing!!
+        assertEquals(0f, framing.left, 0.001f)
+        assertEquals(1f, framing.bottom, 0.001f)
+        assertNull(advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).sideways)
+    }
+
+    @Test fun `someone small on the right gets a small box there`() {
+        val advice = advice(Box(0.6f, 0.4f, 0.9f, 0.8f))
+        val framing = advice.framing!!
+        assertEquals(0.5f, framing.left, 0.001f)
+        assertEquals(1f, framing.right, 0.001f)
+        assertEquals(0.35f, framing.top, 0.001f)
+        assertEquals(Move.AIM_RIGHT, advice.sideways)
+    }
+}
+
+class SettingsTest {
+    private fun settings(shot: Shot, light: Light? = null) =
+        Coach().advise(Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, light = light, maxZoom = 3f), shot)
+
+    @Test fun `a face needs zoom and a blurred background`() {
+        val advice = settings(Shot.CLOSE_UP)
+        assertEquals(CameraMode.PORTRAIT, advice.mode)
+        assertTrue("zoom ${advice.zoom}", advice.zoom!! >= 2f)
+    }
+
+    @Test fun `a person with the view needs neither`() {
+        val advice = settings(Shot.SCENIC)
+        assertEquals(CameraMode.PHOTO, advice.mode)
+        assertEquals(1f, advice.zoom!!, 0f)
+    }
+}
+
+class PanelTest {
+    private fun row(y: Float, chosen: String, vararg names: String) = names.mapIndexed { i, name ->
+        Control(name, Box(i * 0.15f, y, i * 0.15f + 0.1f, y + 0.03f), name == chosen)
+    }
+
+    /** As on the Honor, where only the x marks the zoom in use. */
+    private fun camera(mode: String = "PHOTO", vararg zooms: String = arrayOf("0.5", "1x", "2", "3", "6")) =
+        row(0.05f, "", "10", "3") + row(0.67f, "", *zooms) + row(0.77f, mode, "NIGHT", "PORTRAIT", "PHOTO", "VIDEO", "PRO")
+
+    @Test fun `finds the modes and the zoom`() {
+        val controls = camera()
+        val panel = Panel.read(controls)
+        assertEquals(CameraMode.PHOTO, panel.mode)
+        assertEquals(1f, panel.zoom!!, 0f)
+        assertEquals("2", controls[panel.zooms.getValue(2f)].text)
+        assertEquals(0.685f, controls[panel.zooms.getValue(3f)].box.centerY, 0.001f)
+        assertEquals("PORTRAIT", controls[panel.modes.getValue(CameraMode.PORTRAIT)].text)
+    }
+
+    @Test fun `a lone number is not a zoom`() = assertTrue(Panel.read(row(0.05f, "", "10", "3")).zooms.isEmpty())
+
+    @Test fun `sets the mode, then the zoom, then stops`() {
+        val operator = Operator()
+        fun tap(controls: List<Control>, time: Long) =
+            operator.next(Panel.read(controls), CameraMode.PORTRAIT, 2f, time)?.let { controls[it].text }
+        assertNull("not at once", tap(camera(), 0))
+        assertEquals("PORTRAIT", tap(camera(), 2000))
+        assertNull("gives it time", tap(camera("PORTRAIT"), 2700))
+        assertEquals("2", tap(camera("PORTRAIT"), 4000))
+        val done = camera("PORTRAIT", "0.5", "1", "2x", "3", "6")
+        assertNull(tap(done, 6000))
+        assertNull("a change by hand stays", tap(camera("PHOTO"), 9000))
+        assertTrue(!operator.stuck)
+    }
+
+    @Test fun `leaves video alone`() {
+        val operator = Operator()
+        val panel = Panel.read(camera("VIDEO"))
+        repeat(9) { assertNull(operator.next(panel, CameraMode.PHOTO, 1f, it * 1000L)) }
+    }
+
+    @Test fun `says when the camera shows nothing it knows`() {
+        val operator = Operator()
+        repeat(3) { assertNull(operator.next(Panel.read(emptyList()), CameraMode.PHOTO, 2f, it * 1000L)) }
+        assertTrue(operator.stuck)
+    }
+}
+
+class PlaceTest {
+    private val scenery = Plan(Scene.SCENERY)
+
+    private fun advise(pitch: Float, roll: Float = 0f, sightX: Float? = null, plan: Plan = scenery, shot: Shot = Shot.AUTO): Advice {
+        val coach = Coach()
+        val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), roll, pitch, sightX = sightX)
+        coach.advise(frame, shot, plan)
+        coach.advise(frame.copy(timeMs = 100), shot, plan)
+        return coach.advise(frame.copy(timeMs = 1000), shot, plan)
+    }
+
+    @Test fun `puts the horizon on a third`() {
+        // The horizon is a little above the middle.
+        val advice = advise(pitch = -4f)
+        assertEquals(Shot.VIEW, advice.shot)
+        assertEquals(Move.AIM_DOWN, advice.instruction.move)
+        assertTrue("the box reaches down", advice.framing!!.top > 0.06f)
+        assertEquals(Move.SHOOT, advise(pitch = -14f).instruction.move)
+    }
+
+    @Test fun `levels the horizon first`() =
+        assertEquals(Move.ROTATE_CLOCKWISE, advise(pitch = -4f, roll = 3f).instruction.move)
+
+    @Test fun `ignores a horizon far out of sight`() =
+        assertEquals(Move.SHOOT, advise(pitch = 50f).instruction.move)
+
+    @Test fun `turns towards the main sight`() {
+        val plan = Plan(Scene.SCENERY, Shot.VIEW, sideX = 1f / 3)
+        assertEquals(Move.AIM_RIGHT, advise(-14f, sightX = 0.6f, plan = plan).instruction.move)
+        assertEquals(Move.SHOOT, advise(-14f, sightX = 0.35f, plan = plan).instruction.move)
+    }
+
+    @Test fun `elsewhere it still invites a person, unless a view is asked for`() {
+        assertEquals(Move.STAND_HERE, advise(-14f, plan = Plan(Scene.CITY)).instruction.move)
+        assertEquals(Move.SHOOT, advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).instruction.move)
+    }
+
+    @Test fun `a person who walks in is coached`() {
+        val person = Body(Pt(0.5f, 0.3f), Pt(0.5f, 0.36f), 0.1f, Pt(0.5f, 0.5f), Pt(0.5f, 0.8f))
+        val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body = person)
+        val advice = Coach().advise(frame, plan = Plan(Scene.SCENERY, Shot.VIEW))
+        assertTrue("${advice.shot}", advice.shot != Shot.VIEW && advice.subject != null)
     }
 }

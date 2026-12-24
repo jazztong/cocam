@@ -27,9 +27,10 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * Drawn over the picture: where the person should be (dashed), where they are (corners), and the horizon.
+ * Drawn over the picture: the best framing of the person as a box, or where they should stand (dashed) while nobody
+ * is there, and the horizon.
  *
- * @param figure show the pose to copy instead of the dashed outline
+ * @param figure show the pose to copy where the person should be, and mark where they are, instead of the box
  */
 @Composable
 fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier, figure: Boolean = false) {
@@ -37,7 +38,11 @@ fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier,
     Canvas(modifier) {
         val target = advice?.target
         val subject = advice?.subject
-        if (target != null) {
+        val framing = advice?.framing
+        if (framing != null && (!figure || advice.view != null)) {
+            frameBox(framing, if (advice.ready) Good else Adjust)
+            aimArrow(advice.sideways ?: advice.instruction.move)
+        } else if (target != null) {
             val color = if (advice.ready) Good else Color.White
             when {
                 advice.shot == Shot.GROUP -> dashed(groupPath(target.on(size)), color)
@@ -87,6 +92,30 @@ private fun silhouette(target: Box, span: Float, size: Size): Path {
     }
 }
 
+/** With lines at thirds, like the grid of a camera. Stays on the picture, so there is always a box to see. */
+private fun DrawScope.frameBox(framing: Box, color: Color) {
+    val inset = 5.dp.toPx()
+    val area = framing.on(size).let {
+        Rect(
+            it.left.coerceIn(inset, size.width - inset), it.top.coerceIn(inset, size.height - inset),
+            it.right.coerceIn(inset, size.width - inset), it.bottom.coerceIn(inset, size.height - inset),
+        )
+    }
+    if (area.width < inset || area.height < inset) return
+    val line = 3.dp.toPx()
+    val radius = CornerRadius(8.dp.toPx())
+    drawRoundRect(Color.Black.copy(alpha = 0.35f), area.topLeft, area.size, radius, Stroke(line * 2))
+    drawRoundRect(color, area.topLeft, area.size, radius, Stroke(line))
+    val thin = 1.dp.toPx()
+    val faint = Color.White.copy(alpha = 0.4f)
+    for (third in 1..2) {
+        val x = area.left + area.width * third / 3
+        val y = area.top + area.height * third / 3
+        drawLine(faint, Offset(x, area.top), Offset(x, area.bottom), thin)
+        drawLine(faint, Offset(area.left, y), Offset(area.right, y), thin)
+    }
+}
+
 private fun DrawScope.corners(area: Rect, color: Color) {
     val length = min(area.width, area.height) * 0.2f
     val path = Path().apply {
@@ -122,7 +151,7 @@ private fun DrawScope.aimArrow(move: Move) {
         Move.AIM_LEFT -> 180f to Offset(inset, center.y)
         Move.AIM_RIGHT -> 0f to Offset(size.width - inset, center.y)
         Move.AIM_UP -> -90f to Offset(center.x, inset)
-        Move.AIM_DOWN -> 90f to Offset(center.x, size.height - inset)
+        Move.AIM_DOWN -> 90f to Offset(center.x, size.height - length * 2.2f)
         else -> return
     }
     arrow(at, length, degrees, Adjust, 6.dp.toPx())

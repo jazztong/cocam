@@ -127,6 +127,14 @@ class CloudTest {
         assertFalse("first" in vault.text!! || "r1" in vault.text!!)
     }
 
+    @Test fun `plans a view without people`() {
+        val plan = Adviser.read("""{"scene":"SCENERY","shot":"VIEW","stand":"right","sight":0.5,"tip":"Wait for the boat"}""")
+        assertEquals(Shot.VIEW, plan.shot)
+        assertEquals(0.5f, plan.sightX!!, 0f)
+        assertEquals(2f / 3, plan.sideX, 0.01f)
+        assertEquals(null, Adviser.read("""{"shot":"VIEW","sight":"left"}""").sightX)
+    }
+
     @Test fun `plans the shot from the picture`() {
         signIn()
         val text = """Here: {"scene":"CITY","shot":"SCENIC","stand":"right","poses":["ANKLES_CROSSED","FLYING"],"tip":"Use the\n railing"}"""

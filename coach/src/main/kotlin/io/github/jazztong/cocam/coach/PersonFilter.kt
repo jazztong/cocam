@@ -1,0 +1,49 @@
+package io.github.jazztong.cocam.coach
+
+import kotlin.math.abs
+
+/**
+ * Body detection finds people in car doors and folded coats, so a body only counts once a face was seen on it.
+ * After that it may turn away, for as long as it is followed.
+ */
+class PersonFilter {
+    private var last: Body? = null
+    private var lastMs = 0L
+
+    fun check(body: Body?, faces: List<Face>, timeMs: Long): Body? {
+        if (body == null) return null
+        val face = faces.firstOrNull {
+            val x = it.box.width / 2
+            val y = it.box.height / 2
+            body.eye.x in it.box.left - x..it.box.right + x && body.eye.y in it.box.top - y..it.box.bottom + y
+        }
+        val known = last?.takeIf { timeMs - lastMs <= FOLLOW_MS }
+        val followed = known != null &&
+            abs(known.eye.x - body.eye.x) < 0.12f && abs(known.eye.y - body.eye.y) < 0.12f &&
+            body.shoulderWidth < known.shoulderWidth * 1.8f
+        if (face == null && !followed) return null
+        last = body
+        lastMs = timeMs
+        return if (face == null) body else withoutInventedLegs(body, face.box.height)
+    }
+
+    /** When a picture ends at the waist, the detector may squeeze hips and legs into it all the same. */
+    private fun withoutInventedLegs(body: Body, faceHeight: Float): Body {
+        fun Pt.ifReal(faces: Float) = takeIf { y - body.shoulder.y > faceHeight * faces }
+        fun Side.checked() =
+            copy(hip = hip?.ifReal(HIP), knee = knee?.ifReal(KNEE), ankle = ankle?.ifReal(ANKLE))
+        return body.copy(
+            hip = body.hip?.ifReal(HIP), ankle = body.ankle?.ifReal(ANKLE),
+            left = body.left?.checked(), right = body.right?.checked(),
+        )
+    }
+
+    private companion object {
+        const val FOLLOW_MS = 700L
+
+        // How far below the shoulders each must at least be, in face heights. Sitting people come close.
+        const val HIP = 1.4f
+        const val KNEE = 2.2f
+        const val ANKLE = 3.3f
+    }
+}

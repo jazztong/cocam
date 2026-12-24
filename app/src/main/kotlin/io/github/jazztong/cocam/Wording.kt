@@ -2,6 +2,7 @@ package io.github.jazztong.cocam
 
 import android.content.res.Resources
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.CameraMode
 import io.github.jazztong.cocam.coach.Check
 import io.github.jazztong.cocam.coach.LightTip
 import io.github.jazztong.cocam.coach.Move
@@ -48,6 +49,7 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Scene.PLAIN -> null
     },
     when (advice.shot) {
+        Shot.VIEW -> R.string.plan_view
         Shot.SCENIC -> R.string.plan_scenic
         Shot.FULL_BODY -> R.string.plan_full
         Shot.HALF_BODY -> R.string.plan_half
@@ -69,12 +71,31 @@ val Posture.label
         Posture.HAND_TO_CHIN -> R.string.posture_chin
     }
 
+/** What to choose in the phone's own camera, such as "Set PORTRAIT, 2×", or what is being chosen there. */
+fun Resources.settings(advice: Advice, automatic: Boolean): String {
+    val mode = getString(
+        when (advice.mode) {
+            CameraMode.PHOTO -> R.string.mode_photo
+            CameraMode.PORTRAIT -> R.string.mode_portrait
+            CameraMode.NIGHT -> R.string.mode_night
+        },
+    )
+    val wanted = advice.zoom?.let { getString(R.string.camera_mode_zoom, mode, zoomLabel(it)) } ?: mode
+    return getString(if (automatic) R.string.camera_auto else R.string.camera_set, wanted)
+}
+
 /** A second, quieter line: bad light first, then the reason for the move, a pose to suggest or ChatGPT's tip. */
 fun Resources.detail(advice: Advice): String? {
     when (advice.lightTip) {
         LightTip.BACKLIT -> return getString(R.string.tip_backlit)
         LightTip.TOO_DARK -> return getString(R.string.tip_dark)
         null -> Unit
+    }
+    if (advice.shot == Shot.VIEW) {
+        return when (advice.instruction.move) {
+            Move.AIM_UP, Move.AIM_DOWN -> getString(R.string.why_horizon)
+            else -> advice.tip
+        }
     }
     val id = when (advice.instruction.move) {
         Move.ZOOM_IN -> R.string.why_zoom
@@ -83,7 +104,7 @@ fun Resources.detail(advice: Advice): String? {
             Shot.HALF_BODY -> R.string.why_height_half
             Shot.CLOSE_UP -> R.string.why_height_close
             Shot.GROUP -> R.string.why_height_group
-            Shot.AUTO -> return null
+            Shot.AUTO, Shot.VIEW -> return null
         }
         Move.SHOOT -> when (advice.shot) {
             Shot.CLOSE_UP -> R.string.pose_close
@@ -111,6 +132,7 @@ val SHOT_CHOICES = Shot.entries - Shot.SCENIC
 val Shot.label
     get() = when (this) {
         Shot.AUTO -> R.string.shot_auto
+        Shot.VIEW -> R.string.shot_view
         Shot.FULL_BODY, Shot.SCENIC -> R.string.shot_full
         Shot.HALF_BODY -> R.string.shot_half
         Shot.CLOSE_UP -> R.string.shot_close

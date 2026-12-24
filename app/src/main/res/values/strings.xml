@@ -39,7 +39,8 @@
     <string name="wait_for_eyes">Wait, eyes are closed</string>
     <string name="shoot">Perfect. Take the photo!</string>
 
-    <string name="why_zoom">You are very close, and that stretches faces</string>
+    <string name="why_zoom">Too close, it stretches faces</string>
+    <string name="why_horizon">Horizon on a third, not in the middle</string>
     <string name="why_height_full">Waist height keeps their legs long</string>
     <string name="why_height_half">Hold it level with their chest</string>
     <string name="why_height_close">Hold it level with their eyes</string>
@@ -53,6 +54,7 @@
     <string name="scene_garden">Garden</string>
     <string name="scene_indoor">Indoors</string>
     <string name="scene_meal">Meal</string>
+    <string name="plan_view">The view alone</string>
     <string name="plan_scenic">Person with the view</string>
     <string name="plan_full">Full body</string>
     <string name="plan_half">Half body</string>
@@ -79,6 +81,7 @@
     <string name="check_pose">Pose</string>
 
     <string name="shot_auto">Auto</string>
+    <string name="shot_view">View</string>
     <string name="shot_full">Full</string>
     <string name="shot_half">Half</string>
     <string name="shot_close">Face</string>
@@ -90,6 +93,19 @@
     <string name="smart_guide">Smart\nguide</string>
     <string name="guide_title">Smart guide</string>
     <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. Nothing is recorded or sent.\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="more">More</string>
+    <string name="fill_with_box">Move until the box fills the picture</string>
+    <string name="camera_set">Set %1$s</string>
+    <string name="camera_auto">Auto: %1$s</string>
+    <string name="camera_mode_zoom">%1$s, %2$s×</string>
+    <string name="control_offer">Co Cam can also choose the mode and zoom in your camera for you. Turn on Co Cam under Accessibility, and tap “Auto” on the guide to pause it.\n\nIf it is greyed out, open Settings, Apps, Co Cam, tap ⋮ and choose “Allow restricted settings” first.</string>
+    <string name="control_open">Open Accessibility</string>
+    <string name="control_description">Lets the smart guide choose the mode and zoom in your camera app. It looks at camera apps only, while the guide runs. Nothing is stored or sent.</string>
+    <!-- As the camera app itself writes them. -->
+    <string name="mode_photo">PHOTO</string>
+    <string name="mode_portrait">PORTRAIT</string>
+    <string name="mode_night">NIGHT</string>
+    <string name="guide_searching">Looking for the camera picture</string>
     <string name="guide_overlay_step">Next, turn on “Display over other apps” for Co Cam, then come back here.</string>
     <string name="guide_start">Start</string>
     <string name="guide_cancel">Not now</string>

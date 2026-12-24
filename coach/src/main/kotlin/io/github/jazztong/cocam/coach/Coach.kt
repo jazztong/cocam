@@ -25,20 +25,24 @@ class Coach {
     private var shown = Instruction(Move.STAND_HERE)
     private var pending: Instruction? = null
     private var pendingSinceMs = 0L
+    private var highHorizon = true
 
     /**
      * @param shot AUTO to follow the plan and the size of the person
      * @param poseTurn how often another posture was asked for
      */
     fun advise(frame: Frame, shot: Shot = Shot.AUTO, plan: Plan = Plan(), poseTurn: Int = 0): Advice {
+        if (shot == Shot.VIEW) return view(frame, plan)
         val group = groupIn(frame.faces, shot)
         val person = if (group == null && shot != Shot.GROUP) smooth(frame) else null
-        if (group == null && person == null) return invite(frame, shot, plan, poseTurn)
+        if (group == null && person == null) {
+            return if (shot == Shot.AUTO && plan.framesPlace) view(frame, plan) else invite(frame, shot, plan, poseTurn)
+        }
 
         val subject = if (group != null) {
             groupSubject(group, frame)
         } else {
-            val resolved = if (shot != Shot.AUTO) shot else plan.shot ?: pickShot(person!!, plan.scene)
+            val resolved = if (shot != Shot.AUTO) shot else plan.shot?.takeIf { it != Shot.VIEW } ?: pickShot(person!!, plan.scene, frame)
             personSubject(person!!, resolved, targetX(resolved, plan), frame)
         }
         val posture = if (person != null) postureFor(subject.shot, plan, poseTurn) else null
@@ -60,7 +64,16 @@ class Coach {
             pose = match,
             posture = posture,
             tip = plan.tip,
+            zoom = zoomFor(subject.shot, frame),
         )
+    }
+
+    /** The least zoom that lets the photographer stand far enough away for this shot. */
+    private fun zoomFor(shot: Shot, frame: Frame): Float? {
+        val spec = SPECS[shot] ?: return null
+        val distanceAtOne = TORSO_M * frame.focal / frame.zoom / spec.torso
+        val options = listOf(1f) + ZOOM_STEPS.filter { it <= frame.maxZoom }
+        return options.firstOrNull { distanceAtOne * it >= spec.minDistanceM * 0.9f } ?: options.last()
     }
 
     /** Nobody is in the frame yet: show where they should stand, and how. */
@@ -80,6 +93,37 @@ class Coach {
             pose = posture?.let { PoseMatch(it.pose, emptyMap()) },
             posture = posture,
             tip = plan.tip,
+            zoom = zoomFor(resolved, frame),
+        )
+    }
+
+    /** The place alone: level, the horizon on a third of the picture and the main sight on another. */
+    private fun view(frame: Frame, plan: Plan): Advice {
+        passed.clear()
+        val levelOk = abs(frame.rollDeg) < if (shown.move == Move.SHOOT) 2f else 1.5f
+        if (levelOk) passed += Check.LEVEL
+
+        val horizon = horizonY(frame)
+        if (horizon < 0.44f) highHorizon = true else if (horizon > 0.56f) highHorizon = false
+        // Among buildings or mountains the horizon is out of sight, and then it does not matter.
+        val dy = if (horizon in -0.1f..1.1f) horizon - (if (highHorizon) 1f / 3 else 2f / 3) else 0f
+        val dx = frame.sightX?.let { it - if (plan.placement == Placement.CENTER) 0.5f else plan.sideX } ?: 0f
+        val aimOk = max(abs(dx), abs(dy)) < if (shown.move == Move.SHOOT) 0.09f else 0.06f
+        if (aimOk) passed += Check.AIM
+
+        val next = when {
+            !levelOk -> if (frame.rollDeg > 0) Move.ROTATE_CLOCKWISE else Move.ROTATE_COUNTERCLOCKWISE
+            aimOk -> Move.SHOOT
+            abs(dx) >= abs(dy) -> if (dx > 0) Move.AIM_RIGHT else Move.AIM_LEFT
+            else -> if (dy > 0) Move.AIM_DOWN else Move.AIM_UP
+        }
+        return Advice(
+            instruction = steady(Instruction(next), frame.timeMs),
+            shot = Shot.VIEW,
+            scene = plan.scene,
+            passed = passed.toSet(),
+            tip = plan.tip,
+            view = Box(dx, dy, 1 + dx, 1 + dy),
         )
     }
 
@@ -208,8 +252,9 @@ class Coach {
     private fun blend(a: Pt, b: Pt) = Pt(blend(a.x, b.x), blend(a.y, b.y))
     private fun blend(a: Float, b: Float) = a + (b - a) * 0.4f
 
-    private fun pickShot(b: Body, scene: Scene): Shot {
-        val torso = torsoOf(b)
+    private fun pickShot(b: Body, scene: Scene, frame: Frame): Shot {
+        // A zoom that the app chose says nothing about the shot that the photographer wants.
+        val torso = torsoOf(b) * frame.chosenZoom / frame.zoom
         val best = SIZES.minBy { misfit(torso, it) }
         if (misfit(torso, best) * 1.15f < misfit(torso, autoShot)) autoShot = best
         return if (autoShot == Shot.FULL_BODY && scene.standShot == Shot.SCENIC) Shot.SCENIC else autoShot

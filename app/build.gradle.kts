@@ -36,6 +36,13 @@ android {
         }
     }
 
+    // The same app twice: "control" can also set the phone's camera, through an accessibility service.
+    flavorDimensions += "camera"
+    productFlavors {
+        create("plain") { dimension = "camera" }
+        create("control") { dimension = "camera" }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {
