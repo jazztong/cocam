@@ -118,10 +118,12 @@ data class Advice(
     val zoom: Float? = null,
     /** The best framing of a place without people. */
     val view: Box? = null,
-    /** How a person would fit in, when the place is framed only because nobody is there. */
+    /** How a person would fit in, when the plan asks for one and nobody is there. */
     val withPerson: Advice? = null,
     /** The person is busy with something else than the camera, which is best left as it is. */
     val candid: Boolean = false,
+    /** How good the picture would be now, from 1 to 10; null while there is nothing to judge. */
+    val score: Int? = null,
 ) {
     /** Portrait mode blurs the background, which is only welcome when the picture is about the person. */
     val mode

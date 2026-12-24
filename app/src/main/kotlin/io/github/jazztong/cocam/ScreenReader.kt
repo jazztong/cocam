@@ -1,8 +1,10 @@
 package io.github.jazztong.cocam
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -37,6 +39,9 @@ class ScreenReader(
     /** The rows of the screen that the guide's card hides, as fractions. */
     @Volatile var covered: ClosedFloatingPointRange<Float>? = null
 
+    /** The part of the screen that the small sample picture hides, as fractions. */
+    @Volatile var patch: Box? = null
+
     private class Seen(val picture: Bitmap, val turn: Int)
 
     @Volatile private var lastSeen: Seen? = null
@@ -46,6 +51,9 @@ class ScreenReader(
         val matrix = Matrix().apply { postRotate(turn.toFloat()) }
         Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
     }
+
+    /** The brightness of what the camera app showed last, to notice another view. */
+    fun look(): List<Float>? = lastSeen?.let { lookOf(it.picture) }
 
     /** Set while something of this app covers the camera's picture. */
     @Volatile var paused = false
@@ -136,6 +144,7 @@ class ScreenReader(
         val w = (area.width * width).roundToInt().coerceAtMost(width - left)
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
+        patch?.let { cover(picture, it, area) }
         lastSeen = Seen(picture, turn)
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
@@ -181,7 +190,21 @@ class ScreenReader(
         return Bitmap.createBitmap(padded, left, top, w, h)
     }
 
+    /** Paints over the sample picture with what is beside it, or the person in it would be coached. */
+    private fun cover(picture: Bitmap, patch: Box, area: Box) {
+        fun x(at: Float) = ((at - area.left) / area.width * picture.width).roundToInt().coerceIn(0, picture.width)
+        fun y(at: Float) = ((at - area.top) / area.height * picture.height).roundToInt().coerceIn(0, picture.height)
+        val hidden = Rect(x(patch.left), y(patch.top), x(patch.right), y(patch.bottom))
+        if (hidden.isEmpty) return
+        // The strip on the side where there is more picture left.
+        val from = if (hidden.left > picture.width - hidden.right) hidden.left - STRIP else hidden.right
+        if (from < 0 || from + STRIP > picture.width) return
+        val strip = Bitmap.createBitmap(picture, from, hidden.top, STRIP, hidden.height())
+        Canvas(picture).drawBitmap(strip, null, hidden, null)
+    }
+
     private companion object {
+        const val STRIP = 3
         const val LONG_SIDE = 1200
         const val MIN_INTERVAL_MS = 100L
         const val MAX_ZOOM = 3f

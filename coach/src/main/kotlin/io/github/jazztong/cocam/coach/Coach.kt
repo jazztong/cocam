@@ -44,7 +44,8 @@ class Coach {
         if (group == null && person == null) {
             if (shot != Shot.AUTO) return invite(frame, shot, plan, poseTurn)
             val place = view(frame, plan)
-            if (plan.shot == Shot.VIEW) return place
+            // Only a plan from outside asks for someone where nobody is.
+            if (plan.shot == null || plan.shot == Shot.VIEW) return place
             return place.copy(withPerson = standing(frame, shot, plan, poseTurn, Instruction(Move.STAND_HERE)))
         }
 
@@ -62,9 +63,11 @@ class Coach {
         if (posture != judged) judge = PoseJudge()
         judged = posture
         val match = posture?.let { if (actual != null) judge.judge(it.pose, actual) else PoseMatch(it.pose, emptyMap()) }
+        judgeAs(subject.shot)
         val next = evaluate(subject, frame, match, actual, candid)
         val tip = lightTip(frame.light)
         if (tip == null) passed += Check.LIGHT else passed -= Check.LIGHT
+        score.rate(Check.LIGHT, if (tip == null) 1f else 0f)
         return Advice(
             instruction = steady(next, frame.timeMs),
             shot = subject.shot,
@@ -78,6 +81,7 @@ class Coach {
             tip = plan.tip,
             zoom = zoomFor(subject.shot, frame),
             candid = candid,
+            score = score.read(waiting = next.move == Move.WAIT_FOR_EYES),
         )
     }
 
@@ -92,6 +96,7 @@ class Coach {
     /** The photographer chose a shot of a person who is not there yet: show where they should stand, and how. */
     private fun invite(frame: Frame, shot: Shot, plan: Plan, poseTurn: Int): Advice {
         passed.clear()
+        score.forget()
         if (shot == Shot.GROUP) return Advice(steady(Instruction(Move.FIND_PERSON), frame.timeMs), shot, plan.scene)
         return standing(frame, shot, plan, poseTurn, steady(Instruction(Move.STAND_HERE), frame.timeMs))
     }
@@ -119,8 +124,10 @@ class Coach {
     /** The place alone: level, the horizon on a third of the picture and the main sight on another. */
     private fun view(frame: Frame, plan: Plan): Advice {
         passed.clear()
+        judgeAs(Shot.VIEW)
         val levelOk = abs(frame.rollDeg) < if (shown.move == Move.SHOOT) 2f else 1.5f
         if (levelOk) passed += Check.LEVEL
+        score.rate(Check.LEVEL, abs(frame.rollDeg), 1.5f, levelOk)
 
         val horizon = horizonY(frame)
         if (horizon < 0.44f) highHorizon = true else if (horizon > 0.56f) highHorizon = false
@@ -129,6 +136,7 @@ class Coach {
         val dx = frame.sightX?.let { it - if (plan.placement == Placement.CENTER) 0.5f else plan.sideX } ?: 0f
         val aimOk = max(abs(dx), abs(dy)) < if (shown.move == Move.SHOOT) 0.09f else 0.06f
         if (aimOk) passed += Check.AIM
+        score.rate(Check.AIM, max(abs(dx), abs(dy)), 0.06f, aimOk)
 
         val next = when {
             !levelOk -> if (frame.rollDeg > 0) Move.ROTATE_CLOCKWISE else Move.ROTATE_COUNTERCLOCKWISE
@@ -143,6 +151,7 @@ class Coach {
             passed = passed.toSet(),
             tip = plan.tip,
             view = Box(dx, dy, 1 + dx, 1 + dy),
+            score = score.read(),
         )
     }
 
@@ -186,18 +195,29 @@ class Coach {
         val dy: Float,
     )
 
+    private val score = Score()
+    private var scored: Shot? = null
+
+    /** Another kind of picture has other checks, so its score starts afresh. */
+    private fun judgeAs(shot: Shot) {
+        if (shot != scored) score.forget()
+        scored = shot
+    }
+
     private fun evaluate(s: Subject, frame: Frame, match: PoseMatch?, actual: Pose?, candid: Boolean): Instruction {
         val wantedDistance = s.distanceM * s.sizeRatio
         val betterZoom = betterZoom(wantedDistance, s.minDistanceM, frame)
         val sizeError = max(s.sizeRatio, 1 / s.sizeRatio)
         val distanceOk = check(Check.DISTANCE, sizeError - 1, s.sizeTolerance) && betterZoom == null
         if (!distanceOk) passed -= Check.DISTANCE
+        if (betterZoom != null) score.rate(Check.DISTANCE, 0.5f)
         val heightOk = check(Check.HEIGHT, abs(s.raiseM), s.raiseToleranceM)
         val levelOk = check(Check.LEVEL, abs(frame.rollDeg), 2.5f)
         val aimOk = check(Check.AIM, max(abs(s.dx), abs(s.dy)), 0.06f)
 
         val wrongLimb = match?.limbs?.entries?.firstOrNull { !it.value }?.key
         if (wrongLimb == null) passed += Check.POSE else passed -= Check.POSE
+        score.rate(Check.POSE, match?.limbs?.values?.takeIf { it.isNotEmpty() }?.let { limbs -> limbs.count { it }.toFloat() / limbs.size } ?: 1f)
 
         val sideways = Instruction(if (s.dx > 0) Move.AIM_RIGHT else Move.AIM_LEFT)
         return when {
@@ -238,6 +258,7 @@ class Coach {
     private fun check(check: Check, error: Float, tolerance: Float): Boolean {
         val ok = error <= if (check in passed) tolerance * 1.4f else tolerance
         if (ok) passed += check else passed -= check
+        score.rate(check, error, tolerance, ok)
         return ok
     }
 

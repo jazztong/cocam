@@ -559,9 +559,10 @@ class PlaceTest {
             assertEquals("$scene", Shot.VIEW, advice.shot)
             assertEquals(Move.SHOOT, advice.instruction.move)
             assertNull(advice.target)
-            assertEquals("ready for a preview with someone in it", scene.standShot, advice.withPerson!!.shot)
-            assertTrue(advice.withPerson!!.target != null)
+            assertNull("nobody is made up", advice.withPerson)
         }
+        val asked = advise(-14f, plan = Plan(Scene.CITY, Shot.FULL_BODY)).withPerson!!
+        assertTrue("ready for the one the plan asks for", asked.shot == Shot.FULL_BODY && asked.target != null)
         assertNull(advise(-14f, plan = Plan(Scene.CITY, Shot.VIEW)).withPerson)
         assertNull(advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).withPerson)
     }
@@ -638,5 +639,84 @@ class SittingTest {
         (0L..1000L step 100).forEach { at(it, 0f) }
         assertFalse(at(1100, 60f).candid)
         assertFalse(at(1200, 0f).candid)
+    }
+}
+
+class ScoreTest {
+    /** The score after holding still for a moment, at every step of a move. */
+    private fun scores(vararg frames: Frame): List<Int> {
+        val coach = Coach()
+        var time = 0L
+        return frames.map { frame ->
+            (0..30).map { time += 50; coach.advise(frame.copy(timeMs = time)) }.last().score!!
+        }
+    }
+
+    private fun place(roll: Float, pitch: Float) = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), roll, pitch)
+
+    private fun faces(size: Float, x: Float = 0.5f, light: Light? = null) = Frame(
+        0, 0.75f, 0.66f, 0f, -2f, zoom = 1f, maxZoom = 1f, light = light,
+        faces = listOf(-0.25f, 0f, 0.25f).map { dx ->
+            val left = x + dx * size / 0.08f - size / 2
+            Face(Box(left, 0.34f - size / 2, left + size, 0.34f + size / 2))
+        },
+    )
+
+    @Test fun `every step towards the best picture raises it`() {
+        val place = scores(place(12f, 25f), place(5f, 25f), place(0f, -11f))
+        assertEquals("$place", place.sorted().distinct(), place)
+        val group = scores(faces(0.045f, 0.75f), faces(0.045f), faces(0.08f))
+        assertEquals("$group", group.sorted().distinct(), group)
+        assertEquals(10, group.last())
+    }
+
+    @Test fun `ten only when there is nothing to correct`() {
+        val coach = Coach()
+        val advice = (0L..2000L step 50).map { coach.advise(place(0f, -11f).copy(timeMs = it)) }.last()
+        assertTrue("${advice.instruction}", advice.ready)
+        assertEquals(10, advice.score)
+        assertTrue(scores(place(4f, -11f)).last() < 10)
+    }
+
+    @Test fun `it holds still in a trembling hand`() {
+        val coach = Coach()
+        val seen = (0..100).map { coach.advise(place(5f + (it % 3) * 0.4f, 0f).copy(timeMs = it * 50L)).score }
+        assertEquals(1, seen.drop(20).distinct().size)
+    }
+
+    @Test fun `no score for a person who is not there yet`() =
+        assertNull(Coach().advise(place(0f, 0f), Shot.HALF_BODY).score)
+}
+
+class SampleTimingTest {
+    private val timing = SampleTiming()
+    private fun advice(shot: Shot = Shot.HALF_BODY, move: Move = Move.STEP_BACK) = Advice(Instruction(move), shot)
+    private fun look(brightness: Float) = List(64) { brightness + it % 5 }
+
+    /** How many are drawn while this lasts. */
+    private fun during(times: LongRange, advice: Advice, brightness: (Long) -> Float) =
+        times.step(500).count { timing.due(advice, look(brightness(it)), it) }
+
+    @Test fun `drawn once while nothing changes`() =
+        assertEquals(1, during(0L..60_000, advice()) { 100f + it % 3 })
+
+    @Test fun `drawn again for another plan or another view`() {
+        assertEquals(1, during(0L..10_000, advice()) { 100f })
+        assertEquals(1, during(10_500L..20_000, advice(Shot.CLOSE_UP)) { 100f })
+        assertEquals(1, during(20_500L..30_000, advice(Shot.CLOSE_UP)) { 160f })
+    }
+
+    @Test fun `waits while the phone is moving`() =
+        assertEquals(0, during(0L..10_000, advice()) { it / 25f })
+
+    @Test fun `leaves the guide alone at the best moment`() {
+        assertEquals(1, during(0L..10_000, advice()) { 100f })
+        assertEquals(0, during(10_500L..20_000, advice(move = Move.SHOOT)) { 160f })
+    }
+
+    @Test fun `drawn at once when asked`() {
+        during(0L..10_000, advice()) { 100f }
+        timing.forget()
+        assertEquals(1, during(10_500L..12_000, advice()) { 100f })
     }
 }

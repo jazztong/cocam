@@ -106,9 +106,16 @@ class SmartGuideTest {
             scenario.onActivity { it.setContent { CameraLike(photo) } }
             // Her face fills the picture at 1x, which is too close.
             val zoom = cardSays("Zoom in to 2×", 30)
+            assertNotNull("shows the best shot", device.wait(Until.findObject(By.desc("The best shot")), 10_000))
             saveScreenshot("guide_over_person")
+            // The person in the small picture must not be coached as a second one.
+            assertTrue("still one person, but says $cardTexts", cardSays("Zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
-            device.findObject(By.descStartsWith("Zoom 1×")).click()
+            // On a slow emulator a tap can get lost while the card is redrawn.
+            var taps = 0
+            do {
+                clickSteadily(By.descStartsWith("Zoom "))
+            } while (device.wait(Until.findObject(By.descStartsWith("Zoom 2×")), 3_000) == null && ++taps < 3)
             assertTrue("follows the zoom, but says $cardTexts", cardSays("Take ", 10))
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }
@@ -119,7 +126,7 @@ class SmartGuideTest {
                 assertTrue("still sees nobody, but says $cardTexts", cardSays("Set PHOTO", 0))
             }
             saveScreenshot("guide_over_empty")
-            clickSteadily(By.desc("Preview the photo"))
+            clickSteadily(By.desc("The best shot"))
             assertTrue("previews, but says $cardTexts", cardSays("Tap to go back", 10))
             Thread.sleep(1_000)
             saveScreenshot("guide_sample")

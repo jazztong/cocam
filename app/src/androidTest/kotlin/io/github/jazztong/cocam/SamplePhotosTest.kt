@@ -41,7 +41,7 @@ class SamplePhotosTest {
             val photo = load(name)
             val advice = guide(photo)
             val right = when (name.substringBefore('_')) {
-                "empty" -> advice.shot == Shot.VIEW && advice.withPerson != null
+                "empty" -> advice.shot == Shot.VIEW && advice.withPerson == null
                 "person" -> advice.subject != null && advice.shot != Shot.GROUP
                 "group" -> advice.shot == Shot.GROUP && advice.subject != null
                 else -> true

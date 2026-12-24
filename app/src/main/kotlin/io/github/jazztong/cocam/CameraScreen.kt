@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.widget.Toast
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,10 +26,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -108,15 +107,22 @@ fun CameraScreen() {
         }
     }
 
-    val scope = rememberCoroutineScope()
-    val showSample: () -> Unit = {
-        val picture = previewView.bitmap
-        val now = session.advice
-        scope.launch {
-            val photo = if (picture == null || now == null) null
-            else withContext(Dispatchers.Default) { samplePhoto(picture, now) }
-            if (photo != null && now != null) sample = Sample(photo, now)
-            else Toast.makeText(context, R.string.sample_nothing, Toast.LENGTH_LONG).show()
+    val timing = remember { SampleTiming() }
+    var thumbShown by rememberSaveable { mutableStateOf(true) }
+    var thumb by remember { mutableStateOf<Sample?>(null) }
+    LaunchedEffect(thumbShown, sample == null) {
+        if (!thumbShown) {
+            thumb = null
+            timing.forget()
+        }
+        while (thumbShown && sample == null) {
+            delay(400)
+            val now = session.advice ?: continue
+            val picture = previewView.bitmap ?: continue
+            if (timing.due(now, lookOf(picture), SystemClock.elapsedRealtime())) {
+                thumb = withContext(Dispatchers.Default) { samplePhoto(picture, now) }?.let { Sample(it, now) }
+                if (thumb == null) timing.forget()
+            }
         }
     }
 
@@ -135,6 +141,8 @@ fun CameraScreen() {
             saving = session.saving,
             notice = session.notice,
             chatGpt = chatGpt,
+            sample = thumb,
+            sampleShown = thumbShown,
         ),
         actions = CameraActions(
             onShot = {
@@ -150,14 +158,12 @@ fun CameraScreen() {
             onAskChatGpt = {
                 shot = Shot.AUTO
                 chatGpt.ask(previewView.bitmap, session.guide) {
-                    scope.launch {
-                        // The guide needs a few pictures to follow the new plan.
-                        delay(SETTLE_MS)
-                        showSample()
-                    }
+                    thumbShown = true
+                    timing.forget()
                 }
             },
-            onSample = showSample,
+            onSample = { thumbShown = it },
+            onOpenSample = { sample = thumb },
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },
@@ -167,9 +173,6 @@ fun CameraScreen() {
         SampleScreen(it) { sample = null }
     }
 }
-
-/** How long the guide takes to follow a new plan. */
-const val SETTLE_MS = 900L
 
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {

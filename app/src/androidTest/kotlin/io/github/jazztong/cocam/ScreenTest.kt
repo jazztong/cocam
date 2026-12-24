@@ -151,7 +151,7 @@ class ScreenTest {
                             )
                             ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
                             Box(Modifier.offset(y = 34.dp)) {
-                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, {}, {}, {})
+                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, true, {}, {}, {})
                             }
                         }
                     }
@@ -182,7 +182,7 @@ class ScreenTest {
     fun opensThePreview() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
-            clickSteadily(By.text("Preview"))
+            clickSteadily(By.desc("The best shot"))
             assertNotNull("preview opens", device.wait(Until.findObject(By.text("Tap to go back")), 10_000))
             saveScreenshot("sample_camera")
             clickSteadily(By.text("Tap to go back"))

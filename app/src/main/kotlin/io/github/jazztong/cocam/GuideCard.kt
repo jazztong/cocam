@@ -87,6 +87,7 @@ fun GuideCard(
     settings: CameraSettings,
     chatGpt: ChatGpt,
     onAsk: () -> Unit,
+    sampleShown: Boolean,
     onSample: () -> Unit,
     onDrag: (Float) -> Unit,
     onClose: () -> Unit,
@@ -97,7 +98,10 @@ fun GuideCard(
     LaunchedEffect(ready) { if (ready) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
 
     val icon = @Composable {
-        MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(28.dp), advice?.shot)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(28.dp), advice?.shot)
+            ShotScore(advice)
+        }
     }
     val plan = @Composable {
         // ChatGPT chooses the shot itself, and there is no room for both.
@@ -115,7 +119,7 @@ fun GuideCard(
             onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])
         }
     }
-    val sample = @Composable { CardButton("🖼", stringResource(R.string.sample_show), onSample) }
+    val sample = @Composable { CardButton("🖼", stringResource(if (sampleShown) R.string.sample_hide else R.string.sample_on), onSample) }
     val close = @Composable { CardButton("✕", stringResource(R.string.guide_stop), onClose) }
 
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
@@ -194,6 +198,17 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
             )
         }
     }
+}
+
+/** How good the photo would be now, so that everyone sees each correction pay off. */
+@Composable
+fun ShotScore(advice: Advice?) {
+    val score = advice?.score ?: return
+    val description = stringResource(R.string.score, score)
+    Text(
+        "$score/10", Modifier.semantics { contentDescription = description },
+        color = if (score >= 9) Good else Adjust, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+    )
 }
 
 /** The pose to copy. It is kept off the picture, where it could be taken for a real person. */
