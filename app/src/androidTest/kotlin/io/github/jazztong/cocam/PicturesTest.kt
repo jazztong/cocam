@@ -46,8 +46,9 @@ class PicturesTest {
     private fun launch(environment: Map<String, String>, folder: File): Process {
         val settings = environment.entries.joinToString(" ") { "${it.key}=${it.value}" }
         val program = File(context.applicationInfo.nativeLibraryDir, "libcodex.so")
+        // The path has a "=" in it, which env would take for one more setting. Nice only passes it on.
         val (output, input, errors) = instrumentation.uiAutomation
-            .executeShellCommandRwe("run-as ${context.packageName} env $settings $program app-server")
+            .executeShellCommandRwe("run-as ${context.packageName} env $settings nice -n 0 $program app-server")
         return object : Process() {
             private val typing = ParcelFileDescriptor.AutoCloseOutputStream(input)
             private val said = ParcelFileDescriptor.AutoCloseInputStream(output)

@@ -76,11 +76,14 @@ class SmartGuideTest {
     private fun cardSays(start: String, seconds: Int): Boolean {
         Configurator.getInstance().waitForIdleTimeout = 200
         val end = System.currentTimeMillis() + seconds * 1000
+        var redrawn = 0
         while (true) {
             automation.clearCache()
             cardTexts = try {
                 device.findObjects(By.pkg(app)).mapNotNull { it.text }
             } catch (_: StaleObjectException) {
+                // It was redrawn halfway, so nothing was read yet.
+                if (redrawn++ < 10) continue
                 emptyList()
             }
             if (cardTexts.any { it.startsWith(start) }) return true
