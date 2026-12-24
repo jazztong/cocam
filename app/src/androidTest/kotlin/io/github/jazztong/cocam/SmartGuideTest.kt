@@ -41,6 +41,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -48,6 +49,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class SmartGuideTest {
@@ -150,6 +153,7 @@ class SmartGuideTest {
         automation
         val service = "$app/io.github.jazztong.cocam.CameraControl"
         CameraControl.alsoCamera = app
+        DebugLog.turn(instrumentation.targetContext, true)
         device.executeShellCommand("settings put secure enabled_accessibility_services $service")
         device.executeShellCommand("settings put secure accessibility_enabled 1")
         try {
@@ -181,6 +185,17 @@ class SmartGuideTest {
                 assertEquals("mode, with $cardTexts", "PORTRAIT", mode)
                 assertTrue("zoom is $zoom", zoom == "2" || zoom == "3")
                 val chosen = zoom
+                val read = CountDownLatch(1)
+                var noted = ""
+                DebugLog.read { lines, kept, pictures ->
+                    noted = "$kept ${lines.joinToString("\n")} ${pictures.size} pictures"
+                    read.countDown()
+                }
+                assertTrue(read.await(10, TimeUnit.SECONDS))
+                for (part in listOf("PORTRAIT (chosen)", "Parts of the camera", "Tapped PORTRAIT", "Camera picture: ")) {
+                    assertTrue("notes $part, but has $noted", part in noted)
+                }
+                assertFalse("keeps pictures", " 0 pictures" in noted)
                 assertTrue("shows it, but says $cardTexts", cardSays("Auto: PORTRAIT", 5))
                 assertNotNull("follows the zoom", device.findObject(By.descStartsWith("Zoom $chosen×")))
 
@@ -193,6 +208,7 @@ class SmartGuideTest {
         } finally {
             device.executeShellCommand("settings delete secure enabled_accessibility_services")
             CameraControl.alsoCamera = null
+            DebugLog.turn(instrumentation.targetContext, false)
         }
     }
 }

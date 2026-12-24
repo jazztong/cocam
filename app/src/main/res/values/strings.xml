@@ -101,7 +101,17 @@
 
     <string name="smart_guide">Smart\nguide</string>
     <string name="guide_title">Smart guide</string>
-    <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. Nothing is recorded or sent.\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. %1$s\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="guide_private">Nothing is recorded or sent.</string>
+    <string name="guide_debug">Debug mode is on, so some pictures of it are kept on this phone.</string>
+    <string name="debug">Debug mode</string>
+    <string name="debug_explain">For when the guide is wrong. Co Cam then keeps the last 20 small pictures of what the camera saw, what the guide said about them, your settings and the buttons it found in your camera app.\n\nAll of it stays on this phone until you send the report yourself.</string>
+    <string name="debug_using">Use the smart guide until it goes wrong, then come back here and send the report. It is a PDF, and is saved in Downloads too.\n\nIt contains pictures from your camera, so look through it first. Your ChatGPT sign-in is not in it.</string>
+    <string name="debug_turn_on">Turn on</string>
+    <string name="debug_turn_off">Turn off and delete</string>
+    <string name="debug_send">Send report</string>
+    <string name="debug_saved">The report is in Downloads</string>
+    <string name="debug_failed">The report could not be saved</string>
     <string name="sample">Preview</string>
     <string name="sample_thumb">The best shot</string>
     <string name="sample_on">Show the best shot</string>

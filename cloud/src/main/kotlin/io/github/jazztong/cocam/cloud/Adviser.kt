@@ -14,6 +14,9 @@ import java.util.Base64
 class Adviser(private val http: Http, private val account: Account) {
     private var models = emptyList<String>()
 
+    /** The model that answered last. */
+    val using get() = models.firstOrNull()
+
     fun plan(jpeg: ByteArray): Plan {
         val headers = mapOf("Authorization" to "Bearer ${account.accessToken()}", "Content-Type" to "application/json")
         if (models.isEmpty()) models = modelsOf(headers)

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -113,9 +114,12 @@ class Pictures(
         if (view == null || !drawing) return
         main.removeCallbacks(late)
         say(R.string.pictures_drawing)
+        val since = SystemClock.elapsedRealtime()
+        DebugLog.show(view, "Asked ChatGPT for a picture of this: $wish")
         work({ drawing = false }) {
             val bytes = codex.draw(jpegOf(view), wish)
             val picture = decode(bytes) ?: throw CodexException(Trouble.NO_PICTURE, "${bytes.size} bytes")
+            DebugLog.show(picture, "Picture by ChatGPT ${codex.using} after ${SystemClock.elapsedRealtime() - since} ms")
             main.post {
                 made = true
                 onPicture(picture)
@@ -141,6 +145,7 @@ class Pictures(
                 end()
                 if (trouble != null && trouble.trouble != Trouble.CANCELLED) {
                     Log.w("CoCam", "Codex: ${trouble.message}")
+                    DebugLog.note("Codex ${trouble.trouble}: ${trouble.message}")
                     problem = textOf(trouble.trouble)
                     detail = trouble.detail.take(1500)
                     say(textOf(trouble.trouble))

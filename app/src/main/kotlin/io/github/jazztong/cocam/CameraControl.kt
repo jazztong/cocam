@@ -27,7 +27,7 @@ import java.util.Locale
  */
 class CameraControl : AccessibilityService() {
     /** The texts on the camera's screen, with what each belongs to. */
-    class Look(val controls: List<Control>, private val nodes: List<AccessibilityNodeInfo>) {
+    class Look(val controls: List<Control>, private val nodes: List<AccessibilityNodeInfo>, val parts: List<String>) {
         fun node(at: Int) = nodes[at]
 
         override fun toString() = controls.joinToString("\n") {
@@ -64,6 +64,7 @@ class CameraControl : AccessibilityService() {
 
         val controls = mutableListOf<Control>()
         val nodes = mutableListOf<AccessibilityNodeInfo>()
+        val parts = mutableListOf("${root.packageName}")
         val queue = ArrayDeque(listOf(root))
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_NODES) {
@@ -75,13 +76,21 @@ class CameraControl : AccessibilityService() {
                 (at.left - screen.left).toFloat() / screen.width(), (at.top - screen.top).toFloat() / screen.height(),
                 (at.right - screen.left).toFloat() / screen.width(), (at.bottom - screen.top).toFloat() / screen.height(),
             )
+            if (DebugLog.on) parts += partOf(node, box)
             for (text in setOfNotNull(node.text?.toString(), node.contentDescription?.toString())) {
                 controls += Control(text, box, node.isSelected || node.isChecked)
                 nodes += node
             }
         }
-        return Look(controls, nodes)
+        return Look(controls, nodes, parts)
     }
+
+    /** One line about a part of the camera's screen, for buttons that have no text. */
+    private fun partOf(node: AccessibilityNodeInfo, box: Box) = listOfNotNull(
+        node.className?.toString()?.substringAfterLast('.'), node.viewIdResourceName?.substringAfter('/'),
+        node.text?.let { "“$it”" }, node.contentDescription?.let { "($it)" },
+        "clickable".takeIf { node.isClickable }, "chosen".takeIf { node.isSelected || node.isChecked }, DebugLog.textOf(box),
+    ).joinToString(" ")
 
     /** Whether the phone's own quick settings or notifications were pulled over the camera. */
     fun isCovered(): Boolean {

@@ -45,6 +45,7 @@ class Codex(
 
     /** The model that made the last picture. */
     private var proven: Model? = null
+    val using get() = proven?.name
 
     val signedIn get() = File(home, "auth.json").exists()
 

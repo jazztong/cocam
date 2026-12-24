@@ -111,6 +111,15 @@ fun CameraScreen() {
         }
     }
 
+    LaunchedEffect(DebugLog.on) {
+        while (DebugLog.on) {
+            delay(500)
+            session.advice?.let {
+                DebugLog.saw(it, resources.instruction(it), "own camera, zoom ${session.zoom}, roll ${session.rollDeg}", previewView::getBitmap)
+            }
+        }
+    }
+
     val timing = remember { SampleTiming() }
     var thumbShown by rememberSaveable { mutableStateOf(true) }
     var thumb by remember { mutableStateOf<Sample?>(null) }

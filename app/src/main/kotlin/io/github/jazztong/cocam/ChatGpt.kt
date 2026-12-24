@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -148,15 +149,20 @@ class ChatGpt private constructor(private val context: Context) {
         }
         asking = true
         val aim = guide.aim
+        val since = SystemClock.elapsedRealtime()
+        DebugLog.show(picture, "Asked ChatGPT about this")
         worker.execute {
             try {
-                guide.follow(adviser.plan(small(picture)), aim)
+                val plan = adviser.plan(small(picture))
+                DebugLog.note("ChatGPT ${adviser.using} answered after ${SystemClock.elapsedRealtime() - since} ms: $plan")
+                guide.follow(plan, aim)
                 main.post { advised = true }
             } catch (e: CloudException) {
                 explain(e)
                 main.post { failure = textOf(e.problem) }
             } catch (e: IOException) {
                 Log.w(TAG, "No answer", e)
+                DebugLog.note("ChatGPT: $e")
                 say(R.string.chatgpt_offline)
                 main.post { failure = R.string.chatgpt_offline }
             } finally {
@@ -181,6 +187,7 @@ class ChatGpt private constructor(private val context: Context) {
 
     private fun explain(e: CloudException) {
         Log.w(TAG, "ChatGPT: ${e.message}")
+        DebugLog.note("ChatGPT ${e.problem}: ${e.message}")
         say(textOf(e.problem))
     }
 

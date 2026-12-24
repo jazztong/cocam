@@ -67,7 +67,8 @@ fun rememberGuideStarter(): () -> Unit {
             text = {
                 val next = if (allowed) "" else "\n\n" + stringResource(R.string.guide_overlay_step)
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.guide_explain) + next)
+                    val kept = stringResource(if (DebugLog.on) R.string.guide_debug else R.string.guide_private)
+                    Text(stringResource(R.string.guide_explain, kept) + next)
                     if (CameraControl.running == null && CameraControl.isOffered(context)) {
                         Text(stringResource(R.string.control_offer), Modifier.padding(top = 20.dp))
                         TextButton({ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {

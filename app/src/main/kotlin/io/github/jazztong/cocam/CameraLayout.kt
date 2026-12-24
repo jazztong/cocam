@@ -281,6 +281,7 @@ private fun Options(state: CameraState, actions: CameraActions, everything: Bool
         if (everything && it.useful) AskChatGpt(it, actions.onAskChatGpt)
         ChatGptAccount(it)
     }
+    DebugMode()
 }
 
 @Composable

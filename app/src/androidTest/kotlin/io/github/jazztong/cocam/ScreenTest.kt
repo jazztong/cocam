@@ -7,6 +7,7 @@ import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,6 +52,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ScreenTest {
@@ -128,6 +132,69 @@ class ScreenTest {
             saveScreenshot("chatgpt")
         }
     }
+
+    /** Turns the debug mode on by hand, and makes a report of what it kept. */
+    @Test
+    fun makesADebugReport() {
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                device.wait(Until.findObject(By.text("More")), 20_000).click()
+                device.wait(Until.findObject(By.text("Debug mode")), 10_000).click()
+                device.wait(Until.findObject(By.text("Turn on")), 10_000).click()
+                assertTrue("closes", device.wait(Until.gone(By.text("Turn on")), 10_000))
+                assertTrue("is on", DebugLog.on)
+                // Long enough for the camera to be looked at.
+                Thread.sleep(8_000)
+                DebugLog.note("signed in with token=abc123 as someone@example.com")
+                DebugLog.show(testPhoto(), "A test photo")
+                device.findObject(By.text("Debug mode")).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Send report")), 10_000))
+                saveScreenshot("debug_mode")
+
+                val done = CountDownLatch(1)
+                var report: Uri? = null
+                scenario.onActivity {
+                    DebugReport.save(it) { file ->
+                        report = file
+                        done.countDown()
+                    }
+                }
+                assertTrue("in time", done.await(60, TimeUnit.SECONDS))
+                context.contentResolver.openFileDescriptor(report!!, "r")!!.use { file ->
+                    PdfRenderer(file).use { pdf ->
+                        for (at in 0 until pdf.pageCount) pdf.openPage(at).use { page ->
+                            val picture = createBitmap(page.width * 2, page.height * 2)
+                            picture.eraseColor(android.graphics.Color.WHITE)
+                            page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            savePicture("report_$at", picture)
+                        }
+                    }
+                }
+                context.contentResolver.delete(report!!, null, null)
+
+                val read = CountDownLatch(1)
+                DebugLog.read { lines, _, pictures ->
+                    val log = lines.joinToString("\n")
+                    kept = Triple(log, pictures.size, pictures.last().caption)
+                    read.countDown()
+                }
+                assertTrue(read.await(10, TimeUnit.SECONDS))
+                val (log, pictures, caption) = kept
+                assertTrue("notes the advice: $log", "scene" in log && "own camera" in log)
+                assertFalse("no secrets: $log", "abc123" in log || "example.com" in log)
+                assertTrue("keeps the view too, but has $pictures", pictures >= 2)
+                assertTrue(caption, caption.endsWith("A test photo"))
+                device.findObject(By.text("Turn off and delete")).click()
+                assertTrue("closes", device.wait(Until.gone(By.text("Turn off and delete")), 10_000))
+                Thread.sleep(500)
+                assertFalse("deletes everything", File(context.filesDir, "debug").exists())
+            }
+        } finally {
+            DebugLog.turn(context, false)
+        }
+    }
+
+    private var kept = Triple("", 0, "")
 
     /** A camera app that does not turn, held sideways with the top of the phone to the left or to the right. */
     @Test
@@ -292,10 +359,13 @@ fun closeSystemBoxes() {
 }
 
 fun saveScreenshot(name: String) {
+    savePicture(name, automation.takeScreenshot() ?: return)
+}
+
+fun savePicture(name: String, picture: Bitmap) {
     val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-    val shot = automation.takeScreenshot() ?: return
     File(folder).mkdirs()
-    File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
 /** What every thread of the app is doing, and the end of the phone's log, to find out why something hangs. */

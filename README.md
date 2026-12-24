@@ -72,7 +72,11 @@ OpenAI makes pictures on your plan only through its own [Codex](https://github.c
 
 Without ChatGPT, everything runs on the phone. With it, a picture goes to OpenAI only when you tap "Ask ChatGPT". The sign-in is stored encrypted on the phone and "Disconnect" removes it. Codex keeps its own sign-in in the private storage of the app, not encrypted, and "Remove pictures" deletes it. Pictures made by ChatGPT are not saved.
 
-Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
+Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing unless the debug mode is on. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
+
+### Debug mode
+
+"Debug mode" under "More" is for finding out why the guide was wrong. While it is on, Co Cam keeps the last 20 small pictures of what the camera saw, the advice, your settings, what ChatGPT answered, and the buttons it found in your camera app. "Send report" puts them in one PDF in Downloads and lets you choose where to send it. Nothing is sent by itself. Sign-in codes and e-mail addresses are left out, but the pictures are not, so look through the PDF first and do not attach it to a public issue. Turning the debug mode off deletes what was kept, but not the PDFs in Downloads.
 
 ## Install
 

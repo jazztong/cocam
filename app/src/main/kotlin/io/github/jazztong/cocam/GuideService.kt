@@ -45,6 +45,7 @@ import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Panel
 import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -96,6 +97,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     override fun onCreate() {
+        DebugLog.open(this)
         savedState.performRestore(null)
         super.onCreate()
     }
@@ -130,33 +132,62 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             // The user can end screen sharing from the system, and locking the phone ends it too.
             override fun onStop() = stopSelf()
         }, main)
-        reader = ScreenReader(projection, tilt, mainLensMm(this)) { main.post { seen = it } }
+        reader = ScreenReader(projection, tilt, mainLensMm(this)) { main.post { show(it) } }
         tilt.start()
         displays.registerDisplayListener(screenChanges, main)
         measure()
         showWindows()
         main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
+        DebugLog.note("Smart guide started, lens ${mainLensMm(this)} mm")
         val operator = Operator()
         operating = Executors.newSingleThreadScheduledExecutor().also {
             it.scheduleWithFixedDelay({ operate(operator) }, 1000, 700, TimeUnit.MILLISECONDS)
         }
     }
 
+    private fun show(advice: ScreenAdvice?) {
+        seen = advice
+        val reader = reader ?: return
+        if (!DebugLog.on) return
+        val covered = reader.covered?.let { "%.2f to %.2f".format(Locale.ROOT, it.start, it.endInclusive) }
+        DebugLog.noteChange("Camera picture", when {
+            advice != null -> "${DebugLog.textOf(advice.area)}, turned ${advice.turn}, card $covered"
+            reader.hidden -> "covered by the phone"
+            else -> "not found, card $covered"
+        })
+        if (advice == null) return
+        val settings = "chosen $shot, zoom $zoom${if (reader.zoomKnown) "" else " assumed"}, roll ${advice.rollDeg}"
+        DebugLog.saw(advice.advice, resources.instruction(advice.advice), settings, reader::picture)
+    }
+
     /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
     private fun operate(operator: Operator) {
         if (reader?.paused != false) return
-        val control = CameraControl.running ?: return
+        val control = CameraControl.running
+        if (control == null) {
+            DebugLog.noteChange("Camera control", "not turned on")
+            return
+        }
         val covered = control.isCovered()
         reader?.hidden = covered
         if (covered) return
         val look = control.look()
         if (look == null) {
             report = control.windowNames()
+            DebugLog.noteChange("Camera control", "no camera app in sight")
+            DebugLog.keep("Apps on the screen", report)
             main.post { stuck = true }
             return
         }
         report = look.toString()
+        DebugLog.keep("Texts in the camera", report)
+        DebugLog.keep("Parts of the camera", look.parts.joinToString("\n"))
         val panel = Panel.read(look.controls)
+        DebugLog.noteChange(
+            "Camera control",
+            "modes ${panel.modes.keys} on ${panel.mode}, zooms ${panel.zooms.keys} on ${panel.zoom}, elsewhere ${panel.elsewhere}, " +
+                "automatic $automatic, stuck ${operator.stuck}",
+        )
         val advice = seen?.advice
         // Not while waiting for someone, so the camera is left alone until it is needed.
         val tap = if (automatic && advice?.framing != null) {
@@ -168,6 +199,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         if (tap != null && advice != null && guide != null) {
             // The zoom matters for the shot of a person only.
             if (advice.subject != null) guide.keepShotAt(panel.zoom ?: zoom)
+            DebugLog.note("Tapped ${look.controls[tap].text}, for ${advice.mode} at ${advice.zoom}")
             control.tap(look.node(tap))
         }
         val stuckNow = operator.stuck
@@ -182,6 +214,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     private fun end() {
+        if (reader != null) DebugLog.note("Smart guide stopped")
         operating?.shutdown()
         operating = null
         displays.unregisterDisplayListener(screenChanges)
