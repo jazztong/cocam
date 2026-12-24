@@ -42,7 +42,7 @@ class Coach {
         val subject = if (group != null) {
             groupSubject(group, frame)
         } else {
-            val resolved = if (shot != Shot.AUTO) shot else plan.shot?.takeIf { it != Shot.VIEW } ?: pickShot(person!!, plan.scene)
+            val resolved = if (shot != Shot.AUTO) shot else plan.shot?.takeIf { it != Shot.VIEW } ?: pickShot(person!!, plan.scene, frame)
             personSubject(person!!, resolved, targetX(resolved, plan), frame)
         }
         val posture = if (person != null) postureFor(subject.shot, plan, poseTurn) else null
@@ -252,8 +252,9 @@ class Coach {
     private fun blend(a: Pt, b: Pt) = Pt(blend(a.x, b.x), blend(a.y, b.y))
     private fun blend(a: Float, b: Float) = a + (b - a) * 0.4f
 
-    private fun pickShot(b: Body, scene: Scene): Shot {
-        val torso = torsoOf(b)
+    private fun pickShot(b: Body, scene: Scene, frame: Frame): Shot {
+        // A zoom that the app chose says nothing about the shot that the photographer wants.
+        val torso = torsoOf(b) * frame.chosenZoom / frame.zoom
         val best = SIZES.minBy { misfit(torso, it) }
         if (misfit(torso, best) * 1.15f < misfit(torso, autoShot)) autoShot = best
         return if (autoShot == Shot.FULL_BODY && scene.standShot == Shot.SCENIC) Shot.SCENIC else autoShot

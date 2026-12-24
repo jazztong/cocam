@@ -151,7 +151,7 @@ private fun DrawScope.aimArrow(move: Move) {
         Move.AIM_LEFT -> 180f to Offset(inset, center.y)
         Move.AIM_RIGHT -> 0f to Offset(size.width - inset, center.y)
         Move.AIM_UP -> -90f to Offset(center.x, inset)
-        Move.AIM_DOWN -> 90f to Offset(center.x, size.height - inset)
+        Move.AIM_DOWN -> 90f to Offset(center.x, size.height - length * 2.2f)
         else -> return
     }
     arrow(at, length, degrees, Adjust, 6.dp.toPx())

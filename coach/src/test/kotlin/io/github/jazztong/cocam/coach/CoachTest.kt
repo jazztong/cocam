@@ -135,6 +135,12 @@ class CoachTest {
         assertEquals("a face is still a portrait", Shot.CLOSE_UP, advise(goodClose, Shot.AUTO, Plan(Scene.SCENERY)).shot)
     }
 
+    @Test fun `a zoom set by the app does not change the shot`() {
+        val near = goodHalf.copy(zoom = 4f).frame(0)
+        assertEquals(Shot.CLOSE_UP, Coach().advise(near).shot)
+        assertEquals(Shot.HALF_BODY, Coach().advise(near.copy(chosenZoom = 2f)).shot)
+    }
+
     @Test fun `an empty place shows where to stand`() {
         val empty = goodFull.frame(0).copy(body = null, faces = emptyList())
         val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, Shot.SCENIC, sideX = 2f / 3))

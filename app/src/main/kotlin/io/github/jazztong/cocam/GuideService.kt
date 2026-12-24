@@ -132,7 +132,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         }
         val guide = reader?.guide
         if (tap != null && advice != null && guide != null) {
-            guide.settle(advice.shot)
+            guide.keepShotAt(zoom)
             control.tap(look.node(tap))
         }
         val stuckNow = operator.stuck

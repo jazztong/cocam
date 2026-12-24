@@ -40,6 +40,7 @@ data class Light(val face: Float, val scene: Float)
  * @param focal focal length divided by the frame height, at the current zoom
  * @param rollDeg positive when the phone is rotated counter-clockwise
  * @param pitchDeg positive when the camera points above the horizon
+ * @param chosenZoom the zoom the photographer had, when the app changed it since
  * @param sightX where the main sight of the place is, when known; it may be outside the frame
  */
 data class Frame(
@@ -53,6 +54,7 @@ data class Frame(
     val light: Light? = null,
     val zoom: Float = 1f,
     val maxZoom: Float = 1f,
+    val chosenZoom: Float = zoom,
     val sightX: Float? = null,
 )
 

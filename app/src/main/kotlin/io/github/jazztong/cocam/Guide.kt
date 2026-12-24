@@ -29,16 +29,16 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     /** How often another pose was asked for. */
     @Volatile var poseTurn = 0
 
-    /** The shot that the camera was set up for, and when someone was last seen in it. */
-    private class Settled(val shot: Shot) {
+    /** The zoom before the app changed it, and when someone was last seen since. */
+    private class Chosen(val zoom: Float) {
         var seenMs: Long? = null
     }
 
-    @Volatile private var settled: Settled? = null
+    @Volatile private var chosen: Chosen? = null
 
-    /** Keeps to this shot while the person stays, or a new zoom would make another shot look like the better one. */
-    fun settle(shot: Shot) {
-        if (this.shot == Shot.AUTO && shot != Shot.GROUP && shot != Shot.VIEW) settled = Settled(shot)
+    /** Call before changing the zoom for the photographer, or the larger person would make another shot look better. */
+    fun keepShotAt(zoom: Float) {
+        if (chosen == null) chosen = Chosen(zoom)
     }
 
     private val director = Director()
@@ -77,7 +77,6 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     fun follow(plan: Plan, from: Aim? = null) {
         poseTurn = 0
         outside = Outside(plan, plan.sightX?.let { from?.direction(it) })
-        settled = null
     }
 
     fun advise(
@@ -106,15 +105,15 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             light = people.faces.maxByOrNull { it.box.height }?.let { Light(picture.mean(it.box), picture.mean()) },
             zoom = zoom,
             maxZoom = maxZoom,
+            chosenZoom = chosen?.zoom ?: zoom,
             sightX = outside?.sightDeg?.let { now?.find(it) },
         )
-        val kept = settled?.takeIf { shot == Shot.AUTO && people.faces.size < 2 }
-        val advice = coach.advise(frame, kept?.shot ?: shot, outside?.plan ?: plan, poseTurn)
+        val advice = coach.advise(frame, shot, outside?.plan ?: plan, poseTurn)
         last = advice
-        kept?.let {
+        chosen?.let {
             val seen = it.seenMs
             if (advice.subject != null || seen == null) it.seenMs = timeMs
-            else if (timeMs - seen > GONE_MS) settled = null
+            else if (timeMs - seen > GONE_MS) chosen = null
         }
         return advice
     }
