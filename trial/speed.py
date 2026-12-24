@@ -12,11 +12,11 @@ path = hf_hub_download("dror201031/DreamLite-mobile-ONNX-WebGPU", "unet_fp16.onn
 if len(sys.argv) == 1:
     print("onnxruntime", ort.__version__, flush=True)
     print(subprocess.run("lscpu | grep -E 'Model name|^CPU.s|Flags'", shell=True, capture_output=True, text=True).stdout)
-    for way in ("free", "fixed", "fixed_nopattern", "fixed_basic"):
+    for way in ("fixed", "fixed_basic"):
         try:
-            subprocess.run([sys.executable, __file__, way], timeout=240, check=False)
+            subprocess.run([sys.executable, __file__, way], timeout=100, check=False)
         except subprocess.TimeoutExpired:
-            print(way, "took more than 240 s", flush=True)
+            print(way, "took more than 100 s", flush=True)
     sys.exit()
 
 way = sys.argv[1]

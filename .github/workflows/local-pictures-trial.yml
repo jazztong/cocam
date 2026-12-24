@@ -25,7 +25,11 @@ jobs:
           python-version: "3.12"
       - run: |
           pip install -q onnxruntime huggingface_hub numpy
-      - run: python trial/speed.py
+      - run: |
+          for v in 1.29.0 1.28.0 1.27.0 1.26.0; do
+            pip install -q onnxruntime==$v || continue
+            python trial/speed.py
+          done
       - name: Publish pictures
         if: always()
         run: |
