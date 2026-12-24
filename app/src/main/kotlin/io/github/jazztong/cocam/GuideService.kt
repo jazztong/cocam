@@ -1,0 +1,222 @@
+package io.github.jazztong.cocam
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.jazztong.cocam.coach.Shot
+import kotlin.math.roundToInt
+
+/** The smart guide: floats over the phone's camera app and coaches from what is on the screen. */
+class GuideService : LifecycleService(), SavedStateRegistryOwner {
+    private val savedState = SavedStateRegistryController.create(this)
+    override val savedStateRegistry get() = savedState.savedStateRegistry
+
+    private val main = Handler(Looper.getMainLooper())
+    private val windows by lazy { getSystemService(WindowManager::class.java) }
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val tilt by lazy { TiltSensor(this) }
+
+    private var projection: MediaProjection? = null
+    private var reader: ScreenReader? = null
+    private var guide: View? = null
+    private var card: View? = null
+
+    private var seen by mutableStateOf<ScreenAdvice?>(null)
+    private var shot by mutableStateOf(Shot.AUTO)
+    private var zoom by mutableFloatStateOf(1f)
+
+    private val screenChanges = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id == Display.DEFAULT_DISPLAY) measure()
+        }
+    }
+
+    override fun onCreate() {
+        savedState.performRestore(null)
+        super.onCreate()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        val consent = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_CONSENT, Intent::class.java) }
+        if (intent?.action == ACTION_STOP || consent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        end()
+        begin(intent.getIntExtra(EXTRA_RESULT, 0), consent)
+        // Without a fresh consent there is nothing to restart.
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        end()
+        super.onDestroy()
+    }
+
+    private fun begin(result: Int, consent: Intent) {
+        val projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(result, consent)
+        if (projection == null) {
+            stopSelf()
+            return
+        }
+        this.projection = projection
+        projection.registerCallback(object : MediaProjection.Callback() {
+            // The user can end screen sharing from the system, and locking the phone ends it too.
+            override fun onStop() = stopSelf()
+        }, main)
+        reader = ScreenReader(projection, tilt, mainLensMm(this)) { main.post { seen = it } }
+        tilt.start()
+        displays.registerDisplayListener(screenChanges, main)
+        measure()
+        showWindows()
+    }
+
+    private fun end() {
+        displays.unregisterDisplayListener(screenChanges)
+        tilt.stop()
+        reader?.close()
+        reader = null
+        projection?.stop()
+        projection = null
+        listOfNotNull(guide, card).forEach(windows::removeView)
+        guide = null
+        card = null
+        seen = null
+    }
+
+    private fun measure() {
+        val display = displays.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+        val size = DisplayMetrics()
+        // The newer replacement needs a visual context, which a service lacks on older versions.
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(size)
+        reader?.displayRotation = display.rotation
+        reader?.watch(size.widthPixels, size.heightPixels, size.densityDpi)
+    }
+
+    private fun showWindows() {
+        val guideParams = params(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        ).apply {
+            height = WindowManager.LayoutParams.MATCH_PARENT
+            // Above this opacity Android stops touches from reaching the camera underneath.
+            alpha = 0.79f
+        }
+        guide = compose { ScreenGuide(seen) }.also { windows.addView(it, guideParams) }
+
+        val cardParams = params(WindowManager.LayoutParams.MATCH_PARENT, 0).apply {
+            y = (40 * resources.displayMetrics.density).roundToInt()
+        }
+        card = compose {
+            GuideCard(
+                advice = seen?.advice,
+                shot = shot,
+                zoom = zoom,
+                onShot = {
+                    shot = it
+                    reader?.guide?.shot = it
+                },
+                onZoom = {
+                    zoom = it
+                    reader?.zoom = it
+                },
+                onNextPose = { reader?.guide?.apply { poseTurn++ } },
+                onDrag = { dy ->
+                    val lowest = resources.displayMetrics.heightPixels * 0.8f
+                    cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
+                    card?.let { windows.updateViewLayout(it, cardParams) }
+                },
+                onClose = ::stopSelf,
+            )
+        }.also { windows.addView(it, cardParams) }
+    }
+
+    private fun params(width: Int, flags: Int) = WindowManager.LayoutParams(
+        width,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Cover the whole display, so positions match the copy of the screen.
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+    }
+
+    private fun compose(content: @Composable () -> Unit) = ComposeView(this).apply {
+        setViewTreeLifecycleOwner(this@GuideService)
+        setViewTreeSavedStateRegistryOwner(this@GuideService)
+        setContent(content)
+    }
+
+    private fun notification(): Notification {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.guide_title), NotificationManager.IMPORTANCE_LOW),
+        )
+        val stop = PendingIntent.getService(
+            this, 0, Intent(this, GuideService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_foreground)
+            .setContentTitle(getString(R.string.guide_running))
+            .addAction(Notification.Action.Builder(null, getString(R.string.guide_stop), stop).build())
+            .build()
+    }
+
+    companion object {
+        private const val ACTION_STOP = "stop"
+        private const val EXTRA_RESULT = "result"
+        private const val EXTRA_CONSENT = "consent"
+        private const val CHANNEL = "guide"
+        private const val NOTIFICATION_ID = 1
+
+        /** @param consent what Android returned when the user agreed to share the screen */
+        fun start(context: Context, result: Int, consent: Intent) {
+            context.startForegroundService(
+                Intent(context, GuideService::class.java)
+                    .putExtra(EXTRA_RESULT, result)
+                    .putExtra(EXTRA_CONSENT, consent),
+            )
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, GuideService::class.java))
+        }
+    }
+}

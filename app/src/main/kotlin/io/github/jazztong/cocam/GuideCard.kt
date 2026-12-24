@@ -1,0 +1,133 @@
+package io.github.jazztong.cocam
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.Shot
+
+private val ZOOMS = listOf(1f, 2f, 3f, 0.6f)
+
+/** The outline, laid exactly over the picture of the camera app below. */
+@Composable
+fun ScreenGuide(seen: ScreenAdvice?) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (seen != null) {
+            val area = seen.area
+            GuideOverlay(
+                seen.advice, seen.rollDeg,
+                Modifier.offset(maxWidth * area.left, maxHeight * area.top)
+                    .size(maxWidth * area.width, maxHeight * area.height).clipToBounds(),
+            )
+        }
+    }
+}
+
+/** What to do next, in a bar that can be dragged out of the way. */
+@Composable
+fun GuideCard(
+    advice: Advice?,
+    shot: Shot,
+    zoom: Float,
+    onShot: (Shot) -> Unit,
+    onZoom: (Float) -> Unit,
+    onNextPose: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onClose: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val haptics = LocalHapticFeedback.current
+    val drag by rememberUpdatedState(onDrag)
+    val ready = advice?.ready == true
+    LaunchedEffect(ready) { if (ready) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val color = if (ready) Good else Adjust
+
+    // Plain black, so the bar is not mistaken for part of the camera's picture.
+    Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+        Row(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 8.dp)
+                .background(Color.Black, RoundedCornerShape(16.dp))
+                .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> drag(dy) } }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
+        ) {
+            MoveIcon(advice?.instruction?.move, color, Modifier.size(32.dp), advice?.shot)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
+                    color = color, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 3,
+                )
+                advice?.let { resources.detail(it) ?: it.posture?.let { pose -> resources.getString(pose.label) } }?.let {
+                    // The card must stay clear of the picture below it.
+                    Text(it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2)
+                }
+            }
+            // Kept off the picture, where it could be taken for a real person.
+            val pose = advice?.pose
+            val nextPose = stringResource(R.string.next_pose)
+            Box(
+                Modifier.size(36.dp, 62.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = onNextPose)
+                    .semantics { contentDescription = nextPose }.padding(4.dp),
+                Alignment.Center,
+            ) {
+                if (pose != null) PoseFigure(pose, Modifier.fillMaxSize())
+                else Text(stringResource(R.string.pose_natural), color = Color.White, fontSize = 12.sp)
+            }
+            val shotName = stringResource(shot.label)
+            CardButton(shotName, stringResource(R.string.guide_shot, shotName)) {
+                onShot(SHOT_CHOICES[(SHOT_CHOICES.indexOf(shot) + 1) % SHOT_CHOICES.size])
+            }
+            CardButton("${zoomLabel(zoom)}×", stringResource(R.string.guide_zoom, zoomLabel(zoom))) {
+                onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])
+            }
+            CardButton("✕", stringResource(R.string.guide_stop), onClose)
+        }
+    }
+}
+
+@Composable
+private fun CardButton(text: String, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.widthIn(min = 40.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 8.dp, vertical = 11.dp),
+        Alignment.Center,
+    ) { Text(text, color = Color.White, fontSize = 13.sp) }
+}

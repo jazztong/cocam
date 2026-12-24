@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.widget.Toast
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -25,7 +24,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import io.github.jazztong.cocam.coach.Placement
 import io.github.jazztong.cocam.coach.Shot
 import kotlinx.coroutines.delay
 
@@ -37,7 +35,6 @@ fun CameraScreen() {
     val haptics = LocalHapticFeedback.current
 
     var shot by rememberSaveable { mutableStateOf(Shot.AUTO) }
-    var thirds by rememberSaveable { mutableStateOf(false) }
     var voiceOn by rememberSaveable { mutableStateOf(false) }
     var autoShutter by rememberSaveable { mutableStateOf(false) }
 
@@ -49,8 +46,7 @@ fun CameraScreen() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
-    session.shot = shot
-    session.placement = if (thirds) Placement.THIRDS else Placement.CENTER
+    session.guide.shot = shot
 
     DisposableEffect(session) {
         onDispose {
@@ -70,11 +66,10 @@ fun CameraScreen() {
 
     val shoot = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        session.takePhoto(onError = {
-            Toast.makeText(context, R.string.save_failed, Toast.LENGTH_SHORT).show()
-        })
+        session.takePhoto(previewView.bitmap)
     }
 
+    val startGuide = rememberGuideStarter()
     val advice = session.advice
     val move = advice?.instruction?.move
     val ready = advice?.ready == true
@@ -85,6 +80,12 @@ fun CameraScreen() {
             // Long enough for everyone to settle; moving away cancels it.
             delay(800)
             shoot()
+        }
+    }
+    LaunchedEffect(session.notice, session.saving) {
+        if (session.notice != null && !session.saving) {
+            delay(5000)
+            session.clearNotice()
         }
     }
     LaunchedEffect(move, voiceOn) {
@@ -107,11 +108,12 @@ fun CameraScreen() {
             zoom = session.zoom,
             zoomRange = session.zoomRange,
             shot = shot,
-            thirds = thirds,
             voice = voiceOn,
             autoShutter = autoShutter,
             failed = session.failed,
-            hasPhoto = session.lastPhoto != null,
+            thumbnail = session.thumbnail,
+            saving = session.saving,
+            notice = session.notice,
         ),
         actions = CameraActions(
             onShot = {
@@ -119,10 +121,11 @@ fun CameraScreen() {
                 session.zoomTo(suggestedZoom(it))
             },
             onZoom = session::zoomTo,
-            onThirds = { thirds = it },
+            onNextPose = { session.guide.poseTurn++ },
             onVoice = { voiceOn = it },
             onAutoShutter = { autoShutter = it },
             onShutter = shoot,
+            onSmartGuide = startGuide,
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },
@@ -132,7 +135,7 @@ fun CameraScreen() {
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {
     Shot.CLOSE_UP -> 3f
-    Shot.FULL_BODY, Shot.HALF_BODY -> 2f
+    Shot.SCENIC, Shot.FULL_BODY, Shot.HALF_BODY -> 2f
     Shot.AUTO, Shot.GROUP -> 1f
 }
 

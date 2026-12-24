@@ -1,0 +1,96 @@
+package io.github.jazztong.cocam.coach
+
+/** What kind of place this is, with what suits it: how much to show, where to stand and how to pose. */
+enum class Scene(
+    val standShot: Shot,
+    val placement: Placement,
+    val postures: List<Posture>,
+    internal val labels: Set<String>,
+) {
+    SCENERY(
+        Shot.SCENIC, Placement.THIRDS, listOf(Posture.WALKING, Posture.WEIGHT_ON_ONE_LEG, Posture.HANDS_IN_POCKETS),
+        setOf(
+            "Sky", "Sunset", "Lake", "River", "Mountain", "Sand", "Beach", "Desert", "Dune", "Canyon", "Waterfall",
+            "Cliff", "Rock", "Volcano", "Glacier", "Iceberg", "Rainbow", "Fog", "Monument", "Ruins", "Castle",
+            "Lighthouse", "Skyline", "Prairie", "Field", "Jungle",
+        ),
+    ),
+    CITY(
+        Shot.FULL_BODY, Placement.THIRDS, listOf(Posture.HANDS_IN_POCKETS, Posture.ANKLES_CROSSED, Posture.WALKING),
+        setOf(
+            "Building", "Skyscraper", "Tower", "Road", "Bridge", "Infrastructure", "Church", "Mosque", "Cathedral",
+            "Palace", "Temple", "Factory", "Stadium", "Car", "Bus", "Vehicle", "Bicycle", "Motorcycle", "Train",
+        ),
+    ),
+    GARDEN(
+        Shot.HALF_BODY, Placement.THIRDS, listOf(Posture.HAND_ON_HIP, Posture.WEIGHT_ON_ONE_LEG),
+        setOf("Park", "Forest", "Garden", "Flower", "Flora", "Plant", "Branch", "Twig", "Petal", "Flowerpot", "Farm"),
+    ),
+    INDOOR(
+        Shot.HALF_BODY, Placement.THIRDS, listOf(Posture.ARMS_CROSSED, Posture.HANDS_IN_POCKETS),
+        setOf(
+            "Room", "Bedroom", "Bathroom", "Kitchen", "Desk", "Chair", "Couch", "Loveseat", "Cabinetry", "Shelf",
+            "Curtain", "Television", "Whiteboard", "Cushion", "Lampshade", "Countertop", "Tile", "School",
+        ),
+    ),
+    MEAL(
+        Shot.HALF_BODY, Placement.CENTER, listOf(Posture.HAND_TO_CHIN),
+        setOf(
+            "Food", "Meal", "Lunch", "Supper", "Cuisine", "Tableware", "Cutlery", "Cup", "Coffee", "Menu", "Saucer",
+            "Placemat", "Tablecloth", "Eating", "Cake", "Wine", "Juice", "Bar",
+        ),
+    ),
+    PLAIN(Shot.FULL_BODY, Placement.CENTER, listOf(Posture.WEIGHT_ON_ONE_LEG, Posture.HAND_ON_HIP), emptySet()),
+}
+
+/**
+ * How to take this picture.
+ *
+ * @param shot null to follow the size of the person in the frame
+ * @param sideX where to stand when off-centre
+ * @param postures best first
+ */
+data class Plan(
+    val scene: Scene = Scene.PLAIN,
+    val shot: Shot? = null,
+    val placement: Placement = scene.placement,
+    val sideX: Float = 1f / 3,
+    val postures: List<Posture> = scene.postures,
+)
+
+/** Decides on a [Plan] from what the place looks like. Remembers, so the plan does not jump around. */
+class Director {
+    private val scores = Scene.entries.associateWith { 0f }.toMutableMap()
+    private var scene = Scene.PLAIN
+    private var leftDetail: Float? = null
+    private var rightDetail = 0f
+    private var sideX = 1f / 3
+
+    /**
+     * @param labels what an image labeller sees, with its confidence
+     * @param drawn where a guide is drawn on the picture itself, so its lines are not taken for background
+     */
+    fun plan(labels: Map<String, Float>, picture: Brightness, personVisible: Boolean, drawn: Box? = null): Plan {
+        for (candidate in Scene.entries) {
+            val now = labels.filterKeys(candidate.labels::contains).values.sum()
+            scores[candidate] = scores.getValue(candidate) * 0.75f + now * 0.25f
+        }
+        val best = scores.maxBy { it.value }
+        if (best.value > 0.4f && best.value > scores.getValue(scene) * 1.3f) scene = best.key
+
+        // The person would count as detail, so the background is judged while nobody is in front of it.
+        if (!personVisible) {
+            val left = picture.detail(Box(0.12f, 0.1f, 0.5f, 0.75f), drawn)
+            val right = picture.detail(Box(0.5f, 0.1f, 0.88f, 0.75f), drawn)
+            val old = leftDetail
+            leftDetail = if (old == null) left else old + (left - old) * 0.25f
+            rightDetail = if (old == null) right else rightDetail + (right - rightDetail) * 0.25f
+        }
+        // A calm background flatters a person, and leaves the busy side, often the sight itself, in view.
+        leftDetail?.let { left ->
+            if (left > rightDetail * 1.25f) sideX = 2f / 3
+            if (rightDetail > left * 1.25f) sideX = 1f / 3
+        }
+        return Plan(scene, sideX = sideX)
+    }
+}

@@ -4,7 +4,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -19,41 +18,79 @@ class Coach {
     private var body: Body? = null
     private var lastSeenMs = 0L
     private var autoShot = Shot.HALF_BODY
-    private var thirdX = 1f / 3
     private val passed = mutableSetOf<Check>()
+    private var judge = PoseJudge()
+    private var judged: Posture? = null
 
-    private var shown = Instruction(Move.FIND_PERSON)
-    private var pending: Move? = null
+    private var shown = Instruction(Move.STAND_HERE)
+    private var pending: Instruction? = null
     private var pendingSinceMs = 0L
 
-    fun advise(frame: Frame, shot: Shot = Shot.AUTO, placement: Placement = Placement.CENTER): Advice {
+    /**
+     * @param shot AUTO to follow the plan and the size of the person
+     * @param poseTurn how often another posture was asked for
+     */
+    fun advise(frame: Frame, shot: Shot = Shot.AUTO, plan: Plan = Plan(), poseTurn: Int = 0): Advice {
         val group = groupIn(frame.faces, shot)
         val person = if (group == null && shot != Shot.GROUP) smooth(frame) else null
-        val subject = when {
-            group != null -> groupSubject(group, frame)
-            person != null -> {
-                val resolved = if (shot == Shot.AUTO) pickShot(person) else shot
-                personSubject(person, resolved, targetX(person, frame, placement), frame)
-            }
-            else -> null
-        }
-        if (subject == null) {
-            passed.clear()
-            return Advice(steady(Instruction(Move.FIND_PERSON), frame.timeMs), shot)
-        }
+        if (group == null && person == null) return invite(frame, shot, plan, poseTurn)
 
-        val next = evaluate(subject, frame)
+        val subject = if (group != null) {
+            groupSubject(group, frame)
+        } else {
+            val resolved = if (shot != Shot.AUTO) shot else plan.shot ?: pickShot(person!!, plan.scene)
+            personSubject(person!!, resolved, targetX(resolved, plan), frame)
+        }
+        val posture = if (person != null) postureFor(subject.shot, plan, poseTurn) else null
+        val actual = person?.let { poseOf(it, frame.aspect) }
+        if (posture != judged) judge = PoseJudge()
+        judged = posture
+        val match = posture?.let { if (actual != null) judge.judge(it.pose, actual) else PoseMatch(it.pose, emptyMap()) }
+        val next = evaluate(subject, frame, match, actual)
         val tip = lightTip(frame.light)
         if (tip == null) passed += Check.LIGHT else passed -= Check.LIGHT
         return Advice(
             instruction = steady(next, frame.timeMs),
             shot = subject.shot,
+            scene = plan.scene,
             passed = passed.toSet(),
             lightTip = tip,
             subject = subject.box,
             target = subject.target,
+            pose = match,
+            posture = posture,
         )
     }
+
+    /** Nobody is in the frame yet: show where they should stand, and how. */
+    private fun invite(frame: Frame, shot: Shot, plan: Plan, poseTurn: Int): Advice {
+        passed.clear()
+        if (shot == Shot.GROUP) return Advice(steady(Instruction(Move.FIND_PERSON), frame.timeMs), shot, plan.scene)
+        val resolved = if (shot != Shot.AUTO) shot else plan.shot ?: plan.scene.standShot
+        val spec = SPECS.getValue(resolved)
+        val x = targetX(resolved, plan)
+        val halfWidth = spec.torso * HALF_WIDTH / frame.aspect
+        val posture = postureFor(resolved, plan, poseTurn)
+        return Advice(
+            instruction = steady(Instruction(Move.STAND_HERE), frame.timeMs),
+            shot = resolved,
+            scene = plan.scene,
+            target = Box(x - halfWidth, spec.top, x + halfWidth, spec.bottom),
+            pose = posture?.let { PoseMatch(it.pose, emptyMap()) },
+            posture = posture,
+        )
+    }
+
+    private fun postureFor(shot: Shot, plan: Plan, turn: Int): Posture? {
+        val fitting = (plan.postures + Posture.entries).distinct().filter { it.suits(shot) }
+        // Null leaves them as they are. In a face shot that comes first, elsewhere last.
+        val options = if (shot == Shot.CLOSE_UP) listOf(null) + fitting else fitting + null
+        return options[turn % options.size]
+    }
+
+    /** A face alone looks best in the middle; anything wider can share the frame with the place. */
+    private fun targetX(shot: Shot, plan: Plan) =
+        if (plan.placement == Placement.CENTER || shot == Shot.CLOSE_UP) 0.5f else plan.sideX
 
     private class Subject(
         val shot: Shot,
@@ -71,7 +108,7 @@ class Coach {
         val dy: Float,
     )
 
-    private fun evaluate(s: Subject, frame: Frame): Instruction {
+    private fun evaluate(s: Subject, frame: Frame, match: PoseMatch?, actual: Pose?): Instruction {
         val wantedDistance = s.distanceM * s.sizeRatio
         val betterZoom = betterZoom(wantedDistance, s.minDistanceM, frame)
         val sizeError = max(s.sizeRatio, 1 / s.sizeRatio)
@@ -80,6 +117,9 @@ class Coach {
         val heightOk = check(Check.HEIGHT, abs(s.raiseM), s.raiseToleranceM)
         val levelOk = check(Check.LEVEL, abs(frame.rollDeg), 2.5f)
         val aimOk = check(Check.AIM, max(abs(s.dx), abs(s.dy)), 0.06f)
+
+        val wrongLimb = match?.limbs?.entries?.firstOrNull { !it.value }?.key
+        if (wrongLimb == null) passed += Check.POSE else passed -= Check.POSE
 
         val sideways = Instruction(if (s.dx > 0) Move.AIM_RIGHT else Move.AIM_LEFT)
         return when {
@@ -99,9 +139,20 @@ class Coach {
             )
             !aimOk && abs(s.dx) >= abs(s.dy) -> sideways
             !aimOk -> Instruction(if (s.dy > 0) Move.AIM_DOWN else Move.AIM_UP)
+            wrongLimb != null && actual != null -> askToMove(wrongLimb, match.pose, actual)
             frame.faces.any { (it.eyesOpen ?: 1f) < 0.3f } -> Instruction(Move.WAIT_FOR_EYES)
             else -> Instruction(Move.SHOOT)
         }
+    }
+
+    private fun askToMove(limb: Limb, wanted: Pose, actual: Pose): Instruction {
+        fun drop(pose: Pose) = pose.side(limb.onLeft).bone(limb.bone)!!.let { (from, to) -> to.y - from.y }
+        val move = when (limb.bone) {
+            Bone.UPPER_ARM -> if (drop(wanted) < drop(actual)) Move.RAISE_ARM else Move.LOWER_ARM
+            Bone.FOREARM -> Move.BEND_ELBOW
+            Bone.THIGH, Bone.SHIN -> Move.MOVE_LEG
+        }
+        return Instruction(move, limb = limb)
     }
 
     /** A check that has passed gets some slack before it fails again, so ticks do not flicker. */
@@ -140,66 +191,47 @@ class Coach {
         shoulderWidth = blend(a.shoulderWidth, b.shoulderWidth),
         hip = b.hip?.let { blend(a.hip ?: it, it) },
         ankle = b.ankle?.let { blend(a.ankle ?: it, it) },
+        left = b.left?.let { blend(a.left ?: it, it) },
+        right = b.right?.let { blend(a.right ?: it, it) },
     )
+
+    private fun blend(a: Side, b: Side): Side {
+        fun mix(old: Pt?, new: Pt?) = new?.let { blend(old ?: it, it) }
+        return Side(
+            blend(a.shoulder, b.shoulder), mix(a.elbow, b.elbow), mix(a.wrist, b.wrist),
+            mix(a.hip, b.hip), mix(a.knee, b.knee), mix(a.ankle, b.ankle),
+        )
+    }
 
     private fun blend(a: Pt, b: Pt) = Pt(blend(a.x, b.x), blend(a.y, b.y))
     private fun blend(a: Float, b: Float) = a + (b - a) * 0.4f
 
-    /** Close up, the face can be found when the shoulders cannot. */
-    private fun bodyFromFace(face: Face): Body {
-        val torso = face.box.height * TORSO_M / FACE_M
-        val eye = Pt(face.box.centerX, face.box.top + face.box.height * 0.35f)
-        return Body(eye, Pt(eye.x, eye.y + torso * EYE_TO_SHOULDER), torso * SHOULDER_WIDTH)
-    }
-
-    private fun torsoOf(b: Body): Float {
-        val fromHead = (b.shoulder.y - b.eye.y) / EYE_TO_SHOULDER
-        val fromWidth = b.shoulderWidth / SHOULDER_WIDTH
-        // Sitting or bending shortens the torso on screen; the shoulders put a floor under it.
-        val measured = b.hip?.let { max(it.y - b.shoulder.y, fromWidth * 0.8f) }
-        return max(measured ?: max(fromHead, fromWidth), 0.02f)
-    }
-
-    private fun pickShot(b: Body): Shot {
+    private fun pickShot(b: Body, scene: Scene): Shot {
         val torso = torsoOf(b)
-        fun fit(s: Shot) = SPECS.getValue(s).let { max(torso / it.torso, it.torso / torso) }
-        val best = SPECS.keys.minBy(::fit)
-        if (fit(best) * 1.15f < fit(autoShot)) autoShot = best
-        return autoShot
-    }
-
-    private fun targetX(b: Body, frame: Frame, placement: Placement): Float {
-        if (placement == Placement.CENTER) return 0.5f
-        val yaw = frame.faces.maxByOrNull { it.box.height }?.yawDeg ?: 0f
-        thirdX = when {
-            // Leave empty space on the side the person is looking at.
-            yaw > 15 -> 1f / 3
-            yaw < -15 -> 2f / 3
-            b.shoulder.x < 0.45f -> 1f / 3
-            b.shoulder.x > 0.55f -> 2f / 3
-            else -> thirdX
-        }
-        return thirdX
+        val best = SIZES.minBy { misfit(torso, it) }
+        if (misfit(torso, best) * 1.15f < misfit(torso, autoShot)) autoShot = best
+        return if (autoShot == Shot.FULL_BODY && scene.standShot == Shot.SCENIC) Shot.SCENIC else autoShot
     }
 
     private fun personSubject(b: Body, shot: Shot, targetX: Float, frame: Frame): Subject {
+        val standing = shot == Shot.FULL_BODY || shot == Shot.SCENIC
         val spec = SPECS.getValue(shot)
         val torso = torsoOf(b)
         val top = b.eye.y - torso * EYE_TO_CROWN
-        val bottom = if (shot == Shot.FULL_BODY && b.ankle != null) {
+        val bottom = if (standing && b.ankle != null) {
             b.ankle.y + torso * ANKLE_TO_GROUND
         } else {
             top + torso * spec.span
         }
         val span = max(bottom - top, 0.02f)
-        val ratio = span / (spec.bottom - TOP)
-        val halfWidth = torso * 0.55f / frame.aspect
+        val ratio = span / (spec.bottom - spec.top)
+        val halfWidth = torso * HALF_WIDTH / frame.aspect
         val x = (b.eye.x + b.shoulder.x) / 2
         val lensLevelY = b.shoulder.y + torso * spec.lensBelowShoulder
         return Subject(
             shot = shot,
             box = Box(x - halfWidth, top, x + halfWidth, bottom),
-            target = Box(targetX - halfWidth / ratio, TOP, targetX + halfWidth / ratio, spec.bottom),
+            target = Box(targetX - halfWidth / ratio, spec.top, targetX + halfWidth / ratio, spec.bottom),
             sizeRatio = ratio,
             sizeTolerance = 0.15f,
             distanceM = TORSO_M * frame.focal / torso,
@@ -207,7 +239,7 @@ class Coach {
             raiseM = (horizonY(frame) - lensLevelY) / torso * TORSO_M,
             raiseToleranceM = spec.heightToleranceM,
             dx = x - targetX,
-            dy = if (shot == Shot.FULL_BODY) (top + bottom - TOP - spec.bottom) / 2 else top - TOP,
+            dy = if (standing) (top + bottom - spec.top - spec.bottom) / 2 else top - spec.top,
         )
     }
 
@@ -215,9 +247,8 @@ class Coach {
 
     private fun groupIn(faces: List<Face>, shot: Shot): List<Face>? {
         if (shot != Shot.AUTO && shot != Shot.GROUP) return null
-        val biggest = faces.maxOfOrNull { it.box.height } ?: return null
-        // Much smaller faces are passers-by.
-        val members = faces.filter { it.box.height >= biggest * 0.55f }
+        val members = mainFaces(faces)
+        if (members.isEmpty()) return null
         return members.takeIf { it.size >= 2 || shot == Shot.GROUP }
     }
 
@@ -264,11 +295,12 @@ class Coach {
 
     /** A new instruction must hold for a moment before it replaces the one on screen. */
     private fun steady(next: Instruction, now: Long): Instruction {
-        if (next.move == shown.move) {
+        fun Instruction.sameAs(other: Instruction?) = move == other?.move && limb == other.limb
+        if (next.sameAs(shown)) {
             pending = null
             shown = next
-        } else if (next.move != pending) {
-            pending = next.move
+        } else if (!next.sameAs(pending)) {
+            pending = next
             pendingSinceMs = now
         } else if (now - pendingSinceMs >= HOLD_MS) {
             pending = null
@@ -279,6 +311,7 @@ class Coach {
 
     /**
      * @param span crown to the lowest point wanted in frame, in torso lengths
+     * @param top where the crown should sit in the frame
      * @param bottom where that lowest point should sit in the frame
      * @param lensBelowShoulder ideal lens height, in torso lengths below the shoulders
      */
@@ -288,18 +321,56 @@ class Coach {
         val lensBelowShoulder: Float,
         val heightToleranceM: Float,
         val minDistanceM: Float,
+        val top: Float = 0.10f,
     ) {
-        val torso get() = (bottom - TOP) / span
+        val torso get() = (bottom - top) / span
     }
 
     companion object {
         /** How much of a standing person a shot shows, from the crown down, in torso lengths. */
         fun spanInTorsos(shot: Shot): Float = SPECS.getValue(shot).span
 
+        /** The best height for the lens, from 0 at the crown of a standing person to 1 at the feet. */
+        fun lensHeight(shot: Shot): Float {
+            val spec = SPECS[shot] ?: SPECS.getValue(Shot.HALF_BODY)
+            return (EYE_TO_CROWN + EYE_TO_SHOULDER + spec.lensBelowShoulder) / SPECS.getValue(Shot.FULL_BODY).span
+        }
+
+        /** The person's limbs in torso lengths around the shoulders. */
+        private fun poseOf(b: Body, aspect: Float): Pose? {
+            val torso = torsoOf(b)
+            val scale = { p: Pt -> Pt((p.x - b.shoulder.x) * aspect / torso, (p.y - b.shoulder.y) / torso) }
+            return Pose((b.left ?: return null).map(scale), (b.right ?: return null).map(scale))
+        }
+
+        /** Much smaller faces are passers-by. */
+        private fun mainFaces(faces: List<Face>): List<Face> {
+            val biggest = faces.maxOfOrNull { it.box.height } ?: return emptyList()
+            return faces.filter { it.box.height >= biggest * 0.55f }
+        }
+
+        private fun misfit(torso: Float, shot: Shot) =
+            SPECS.getValue(shot).let { max(torso / it.torso, it.torso / torso) }
+
+        /** Close up, the face can be found when the shoulders cannot. */
+        private fun bodyFromFace(face: Face): Body {
+            val torso = face.box.height * TORSO_M / FACE_M
+            val eye = Pt(face.box.centerX, face.box.top + face.box.height * 0.35f)
+            return Body(eye, Pt(eye.x, eye.y + torso * EYE_TO_SHOULDER), torso * SHOULDER_WIDTH)
+        }
+
+        private fun torsoOf(b: Body): Float {
+            val fromHead = (b.shoulder.y - b.eye.y) / EYE_TO_SHOULDER
+            val fromWidth = b.shoulderWidth / SHOULDER_WIDTH
+            // Sitting or bending shortens the torso on screen; the shoulders put a floor under it.
+            val measured = b.hip?.let { max(it.y - b.shoulder.y, fromWidth * 0.8f) }
+            return max(measured ?: max(fromHead, fromWidth), 0.02f)
+        }
+
         private const val HOLD_MS = 350L
         private const val LOST_MS = 700L
         private const val STEP_M = 0.7f
-        private const val TOP = 0.10f
+        private const val HALF_WIDTH = 0.55f
         private const val GROUP_Y = 0.34f
 
         // Average adult proportions. Everything but the two lengths in metres is in torso lengths.
@@ -312,7 +383,10 @@ class Coach {
 
         private val ZOOM_STEPS = listOf(2f, 3f)
 
+        private val SIZES = listOf(Shot.FULL_BODY, Shot.HALF_BODY, Shot.CLOSE_UP)
+
         private val SPECS = mapOf(
+            Shot.SCENIC to Spec(3.48f, 0.93f, 0.8f, 0.20f, 2.0f, top = 0.40f),
             // Waist height keeps legs and torso in proportion.
             Shot.FULL_BODY to Spec(3.48f, 0.92f, 0.8f, 0.20f, 2.0f),
             // Cut at mid-thigh, never at a joint, from chest height.
@@ -323,8 +397,18 @@ class Coach {
     }
 }
 
-/** Focal length over frame height, for a 4:3 frame from a lens with the given 35 mm equivalent. */
+/**
+ * Focal length over frame height, for a lens with the given 35 mm equivalent on a 4:3 sensor.
+ *
+ * @param aspect width over height of the frame, which is the largest one of that shape the sensor holds
+ */
 fun focalOverHeight(equivalentMm: Float, aspect: Float): Float {
-    val diagonal = equivalentMm / 43.27f
-    return diagonal * sqrt(1 + aspect * aspect)
+    val overLongSide = equivalentMm / 43.27f * 1.25f
+    val longSideOverHeight = when {
+        aspect <= 3f / 4 -> 1f
+        aspect <= 1f -> aspect * 4 / 3
+        aspect <= 4f / 3 -> 4f / 3
+        else -> aspect
+    }
+    return overLongSide * longSideOverHeight
 }

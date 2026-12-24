@@ -6,9 +6,19 @@
     <string name="permission_button">Allow camera</string>
     <string name="permission_settings">Open settings</string>
     <string name="camera_failed">The camera could not start. Close other camera apps and reopen Co Cam.</string>
-    <string name="save_failed">The photo could not be saved.</string>
+    <string name="saving">Saving, hold still</string>
+    <string name="saved">Photo saved</string>
+    <string name="saved_copy">Saved a smaller copy. The camera did not deliver the full photo (%1$s).</string>
+    <string name="save_failed">Not saved (%1$s)</string>
 
     <string name="find_person">Point the camera at the person</string>
+    <string name="stand_here">Ask them to stand here</string>
+    <string name="raise_arm">Ask them to raise the arm on the %1$s</string>
+    <string name="lower_arm">Ask them to lower the arm on the %1$s</string>
+    <string name="bend_elbow">Match the lower arm on the %1$s</string>
+    <string name="move_leg">Match the leg on the %1$s</string>
+    <string name="side_left">left</string>
+    <string name="side_right">right</string>
     <string name="zoom_in">Zoom in to %1$s×</string>
     <plurals name="step_back">
         <item quantity="one">Take %1$d step back</item>
@@ -35,10 +45,28 @@
     <string name="why_height_close">Hold it level with their eyes</string>
     <string name="why_height_group">Hold it level with their chests</string>
 
-    <string name="pose_full">Ask them to put their weight on the back leg</string>
-    <string name="pose_half">Ask them to turn their shoulders slightly</string>
     <string name="pose_close">Ask them to bring their chin forward and down</string>
     <string name="pose_group">Ask them to close the gaps and lean in</string>
+
+    <string name="scene_scenery">Scenery</string>
+    <string name="scene_city">City</string>
+    <string name="scene_garden">Garden</string>
+    <string name="scene_indoor">Indoors</string>
+    <string name="scene_meal">Meal</string>
+    <string name="plan_scenic">Person with the view</string>
+    <string name="plan_full">Full body</string>
+    <string name="plan_half">Half body</string>
+    <string name="plan_close">Face</string>
+    <string name="plan_group">Group</string>
+    <string name="posture_one_leg">Weight on one leg</string>
+    <string name="posture_hip">Hand on hip</string>
+    <string name="posture_pockets">Hands in pockets</string>
+    <string name="posture_arms_crossed">Arms crossed</string>
+    <string name="posture_walking">Walking</string>
+    <string name="posture_ankles">Ankles crossed</string>
+    <string name="posture_chin">Hand near the chin</string>
+    <string name="pose_natural">Any</string>
+    <string name="next_pose">Next pose</string>
 
     <string name="tip_backlit">Light is behind them. Swap sides or turn them around.</string>
     <string name="tip_dark">Too dark. Move them towards a light.</string>
@@ -48,6 +76,7 @@
     <string name="check_level">Level</string>
     <string name="check_aim">Aim</string>
     <string name="check_light">Light</string>
+    <string name="check_pose">Pose</string>
 
     <string name="shot_auto">Auto</string>
     <string name="shot_full">Full</string>
@@ -55,9 +84,20 @@
     <string name="shot_close">Face</string>
     <string name="shot_group">Group</string>
 
-    <string name="option_thirds">Off-centre</string>
     <string name="option_voice">Voice</string>
     <string name="option_auto_shutter">Auto shutter</string>
+
+    <string name="smart_guide">Smart\nguide</string>
+    <string name="guide_title">Smart guide</string>
+    <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. Nothing is recorded or sent.\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="guide_overlay_step">Next, turn on “Display over other apps” for Co Cam, then come back here.</string>
+    <string name="guide_start">Start</string>
+    <string name="guide_cancel">Not now</string>
+    <string name="guide_no_camera">No camera app was found.</string>
+    <string name="guide_running">Guiding on top of your camera</string>
+    <string name="guide_stop">Stop guide</string>
+    <string name="guide_zoom">Zoom %1$s×, tap to change</string>
+    <string name="guide_shot">Shot type %1$s, tap to change</string>
 
     <string name="take_photo">Take photo</string>
     <string name="open_photo">Open last photo</string>

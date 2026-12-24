@@ -1,15 +1,13 @@
 package io.github.jazztong.cocam
 
-import android.content.ContentValues
 import android.content.Context
-import android.hardware.camera2.CameraCharacteristics
+import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.MediaStore
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
-import androidx.camera.camera2.interop.Camera2CameraInfo
-import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
@@ -32,17 +30,11 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Brightness
-import io.github.jazztong.cocam.coach.Coach
-import io.github.jazztong.cocam.coach.Frame
-import io.github.jazztong.cocam.coach.Light
-import io.github.jazztong.cocam.coach.Placement
-import io.github.jazztong.cocam.coach.Shot
-import io.github.jazztong.cocam.coach.focalOverHeight
+import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import kotlin.math.hypot
 
 /** Runs the camera and keeps the coach's latest advice as Compose state. */
 class CameraSession(private val context: Context) {
@@ -62,10 +54,19 @@ class CameraSession(private val context: Context) {
         private set
     var lastPhoto by mutableStateOf<Uri?>(null)
         private set
+    var thumbnail by mutableStateOf<Bitmap?>(null)
+        private set
+    var saving by mutableStateOf(false)
+        private set
 
-    @Volatile var shot = Shot.AUTO
-    @Volatile var placement = Placement.CENTER
+    /** What happened to the last photo, in words. */
+    var notice by mutableStateOf<String?>(null)
+        private set
 
+    val guide = Guide(mainLensMm(context), drawsOnPicture = false)
+
+    private val store = PhotoStore(context)
+    private val handler = Handler(Looper.getMainLooper())
     private val main = ContextCompat.getMainExecutor(context)
 
     // Never shut down: a detection still finishing after close() would crash on a stopped executor.
@@ -74,7 +75,6 @@ class CameraSession(private val context: Context) {
         .apply { allowCoreThreadTimeOut(true) }
     private val detector = PersonDetector(worker)
     private val tilt = TiltSensor(context)
-    private val coach = Coach()
 
     private val sameShape = ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -82,14 +82,13 @@ class CameraSession(private val context: Context) {
     private val preview = Preview.Builder().setResolutionSelector(sameShape).build()
     private val capture = ImageCapture.Builder()
         .setResolutionSelector(sameShape)
-        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
         .build()
     private val analysis = ImageAnalysis.Builder().setResolutionSelector(sameShape).build()
 
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
 
-    @Volatile private var lensMm = DEFAULT_LENS_MM
     @Volatile private var displayRotation = Surface.ROTATION_0
     @Volatile private var closed = false
 
@@ -107,7 +106,6 @@ class CameraSession(private val context: Context) {
                 owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis,
             )
             this.camera = camera
-            lensMm = equivalentMm(camera)
             camera.cameraInfo.zoomState.observe(owner) {
                 zoom = it.zoomRatio
                 zoomRange = it.minZoomRatio..it.maxZoomRatio
@@ -135,25 +133,72 @@ class CameraSession(private val context: Context) {
         camera?.cameraControl?.setZoomRatio(ratio.coerceIn(zoomRange))
     }
 
-    fun takePhoto(onError: () -> Unit) {
-        val details = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "CoCam_${System.currentTimeMillis()}.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/CoCam")
-        }
-        val output = ImageCapture.OutputFileOptions.Builder(
-            context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, details,
-        ).build()
-        capture.takePicture(output, main, object : ImageCapture.OnImageSavedCallback {
-            override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                lastPhoto = result.savedUri
-            }
+    /**
+     * @param copy what is on screen now. It is saved instead when the camera fails to deliver a photo,
+     * which some phones do to apps other than their own.
+     */
+    fun takePhoto(copy: Bitmap?) {
+        if (saving) return
+        saving = true
+        notice = context.getString(R.string.saving)
+        var settled = false
+        var copyUri: Uri? = null // Only touched on the worker.
 
-            override fun onError(e: ImageCaptureException) {
-                Log.e(TAG, "Photo not saved", e)
-                onError()
+        fun useCopy(reason: String) {
+            if (settled) return
+            settled = true
+            Log.w(TAG, "Camera gave no photo: $reason")
+            worker.execute {
+                try {
+                    val uri = store.save(copy ?: throw IOException("no preview"))
+                    copyUri = uri
+                    saved(uri, context.getString(R.string.saved_copy, reason))
+                } catch (e: Exception) {
+                    Log.e(TAG, "Copy not saved", e)
+                    main.execute {
+                        saving = false
+                        notice = context.getString(R.string.save_failed, "$reason, ${e.message}")
+                    }
+                }
             }
-        })
+        }
+
+        val output = ImageCapture.OutputFileOptions.Builder(store.resolver, store.album, store.details()).build()
+        try {
+            capture.takePicture(output, main, object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                    settled = true
+                    val uri = result.savedUri
+                    worker.execute {
+                        // The photo came after all, only late, and is better than the copy.
+                        copyUri?.let { store.resolver.delete(it, null, null) }
+                        saved(uri, context.getString(R.string.saved))
+                    }
+                }
+
+                override fun onError(e: ImageCaptureException) {
+                    Log.e(TAG, "Capture failed", e)
+                    useCopy("error ${e.imageCaptureError}: ${e.cause?.message ?: e.message}")
+                }
+            })
+        } catch (e: IllegalStateException) {
+            useCopy(e.message ?: "camera not ready")
+        }
+        handler.postDelayed({ useCopy("no answer") }, CAPTURE_TIMEOUT_MS)
+    }
+
+    private fun saved(uri: Uri?, message: String) {
+        val small = uri?.let(store::thumbnail)
+        main.execute {
+            lastPhoto = uri
+            thumbnail = small
+            saving = false
+            notice = message
+        }
+    }
+
+    fun clearNotice() {
+        notice = null
     }
 
     fun close() {
@@ -190,21 +235,9 @@ class CameraSession(private val context: Context) {
                 return@addOnCompleteListener
             }
             if (!task.isSuccessful) return@addOnCompleteListener
-            val people = task.result
-            val frame = Frame(
-                timeMs = time,
-                aspect = shape,
-                focal = focalOverHeight(lensMm, shape) * ratio,
-                rollDeg = held.rollDeg,
-                pitchDeg = held.pitchDeg,
-                body = people.body,
-                faces = people.faces,
-                light = people.faces.maxByOrNull { it.box.height }
-                    ?.let { Light(brightness.mean(it.box), brightness.mean()) },
-                zoom = ratio,
-                maxZoom = zoomRange.endInclusive,
+            val next = guide.advise(
+                task.result, brightness, held, time, shape, ratio, zoomRange.endInclusive,
             )
-            val next = coach.advise(frame, shot, placement)
             main.execute {
                 advice = next
                 aspect = shape
@@ -213,22 +246,9 @@ class CameraSession(private val context: Context) {
         }
     }
 
-    /** The main lens as a 35 mm equivalent, which is what 1x zoom means. */
-    @OptIn(ExperimentalCamera2Interop::class)
-    private fun equivalentMm(camera: Camera): Float {
-        val info = Camera2CameraInfo.from(camera.cameraInfo)
-        val focal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
-        val sensor = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-        if (focal == null || sensor == null) return DEFAULT_LENS_MM
-        val mm = focal * FULL_FRAME_DIAGONAL_MM / hypot(sensor.width, sensor.height)
-        // Some phones report nonsense here; every main phone lens falls in this range.
-        return if (mm in 18f..35f) mm else DEFAULT_LENS_MM
-    }
-
     private companion object {
         const val TAG = "CoCam"
-        const val DEFAULT_LENS_MM = 23f
-        const val FULL_FRAME_DIAGONAL_MM = 43.27f
+        const val CAPTURE_TIMEOUT_MS = 6_000L
         val DIRECT = Executor { it.run() }
     }
 }

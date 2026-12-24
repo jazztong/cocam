@@ -1,13 +1,24 @@
 package io.github.jazztong.cocam
 
 import android.Manifest
+import android.content.ContentUris
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,9 +26,16 @@ import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import io.github.jazztong.cocam.coach.Plan
+import io.github.jazztong.cocam.coach.PoseMatch
+import io.github.jazztong.cocam.coach.Posture
+import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +48,9 @@ class ScreenTest {
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
+    @Before
+    fun clear() = closeSystemBoxes()
+
     @After
     fun resetDisplay() {
         device.executeShellCommand("wm size reset")
@@ -40,12 +61,57 @@ class ScreenTest {
     fun takesAPhoto() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 20_000))
-            assertNotNull(device.wait(Until.findObject(By.text("Point the camera at the person")), 20_000))
+            assertNotNull(device.wait(Until.findObject(By.text("Ask them to stand here")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
             Thread.sleep(5_000)
-            save("camera")
-            device.findObject(By.desc("Take photo")).click()
-            assertNotNull("photo saved", device.wait(Until.findObject(By.desc("Open last photo")), 30_000))
+            saveScreenshot("camera")
+            val before = savedPhotos()
+            repeat(3) { round ->
+                device.findObject(By.desc("Take photo")).click()
+                assertNotNull("photo $round", device.wait(Until.findObject(By.text("Photo saved")), 30_000))
+                saveScreenshot("saved")
+                assertTrue("notice clears", device.wait(Until.gone(By.text("Photo saved")), 10_000))
+            }
+            assertNotNull(device.findObject(By.desc("Open last photo")))
+            val photos = savedPhotos() - before.toSet()
+            assertEquals(3, photos.size)
+            photos.forEach(::assertOpens)
+        }
+    }
+
+    @Test
+    fun savesACopyWhenTheCameraDoesNot() = assertOpens(PhotoStore(context).save(testPhoto()))
+
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun savedPhotos(): List<Uri> {
+        val album = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        // Android lists the screenshots of this test as pictures too.
+        val ours = "${MediaStore.Images.Media.RELATIVE_PATH} = 'DCIM/CoCam/'"
+        return context.contentResolver.query(album, arrayOf(MediaStore.Images.Media._ID), ours, null, null)!!.use {
+            buildList { while (it.moveToNext()) add(ContentUris.withAppendedId(album, it.getLong(0))) }
+        }
+    }
+
+    private fun assertOpens(uri: Uri) {
+        val photo = context.contentResolver.openInputStream(uri).use(BitmapFactory::decodeStream)
+        assertTrue("$uri is ${photo?.width}x${photo?.height}", photo != null && photo.width >= 480)
+    }
+
+    @Test
+    fun postures() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                it.setContent {
+                    FlowRow(Modifier.fillMaxSize().background(Color(0xFF6D8FA8)).padding(top = 60.dp)) {
+                        for (posture in Posture.entries) {
+                            PoseFigure(PoseMatch(posture.pose, emptyMap()), Modifier.size(130.dp, 240.dp))
+                        }
+                    }
+                }
+            }
+            Thread.sleep(1_500)
+            saveScreenshot("postures")
         }
     }
 
@@ -77,15 +143,36 @@ class ScreenTest {
                 }
                 Thread.sleep(1_500)
                 assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 10_000))
-                save("${name}_${shot.name.lowercase()}")
+                saveScreenshot("${name}_${shot.name.lowercase()}")
+            }
+            for (scene in listOf(Scene.SCENERY, Scene.INDOOR)) {
+                val advice = coachPhoto(People(null, emptyList()), 0.75f, Shot.AUTO, plan = Plan(scene, sideX = 2f / 3))
+                scenario.onActivity {
+                    it.setContent {
+                        CoCamTheme {
+                            CameraLayout(
+                                CameraState(advice, 0f, 0.75f, zoom = 1f, zoomRange = 0.6f..10f, shot = Shot.AUTO),
+                                CameraActions(),
+                            ) { Box(Modifier.fillMaxSize().background(Color(0xFF6D8FA8))) }
+                        }
+                    }
+                }
+                Thread.sleep(1_500)
+                saveScreenshot("${name}_invite_${scene.name.lowercase()}")
             }
         }
     }
+}
 
-    private fun save(name: String) {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
-        File(folder).mkdirs()
-        File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+/** The emulator reports its own slow apps in a box that covers ours. */
+fun closeSystemBoxes() {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    device.findObject(By.res("android:id/aerr_close"))?.click()
+}
+
+fun saveScreenshot(name: String) {
+    val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+    val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+    File(folder).mkdirs()
+    File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }

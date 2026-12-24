@@ -11,6 +11,7 @@ import io.github.jazztong.cocam.coach.Coach
 import io.github.jazztong.cocam.coach.Frame
 import io.github.jazztong.cocam.coach.Light
 import io.github.jazztong.cocam.coach.Move
+import io.github.jazztong.cocam.coach.Plan
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.focalOverHeight
 import org.junit.Assert.assertEquals
@@ -32,7 +33,7 @@ fun detectPeople(photo: Bitmap): People {
     }
 }
 
-fun coachPhoto(people: People, aspect: Float, shot: Shot, rollDeg: Float = 0f): Advice {
+fun coachPhoto(people: People, aspect: Float, shot: Shot, rollDeg: Float = 0f, plan: Plan = Plan()): Advice {
     val coach = Coach()
     return (0L..1000L step 50).map {
         coach.advise(
@@ -41,6 +42,7 @@ fun coachPhoto(people: People, aspect: Float, shot: Shot, rollDeg: Float = 0f): 
                 rollDeg = rollDeg, pitchDeg = 0f, body = people.body, faces = people.faces, light = Light(140f, 120f),
             ),
             shot,
+            plan,
         )
     }.last()
 }
@@ -58,9 +60,12 @@ class PersonDetectorTest {
         assertTrue("face at ${face.box}", face.box.centerX in 0.4f..0.6f && face.box.centerY in 0.1f..0.35f)
         assertTrue("eyes ${face.eyesOpen}", face.eyesOpen!! > 0.5f)
 
+        assertTrue("labels ${people.labels}", !people.labels.isNullOrEmpty())
+
         val body = people.body
         assertNotNull(body)
-        assertTrue("eyes ${body!!.eye} inside ${face.box}", body.eye.y in face.box.top..face.box.bottom)
+        assertTrue("sides", body!!.left!!.shoulder.x < body.right!!.shoulder.x)
+        assertTrue("eyes ${body.eye} inside ${face.box}", body.eye.y in face.box.top..face.box.bottom)
         assertTrue("shoulders ${body.shoulder} below the face", body.shoulder.y > face.box.centerY)
 
         val advice = coachPhoto(people, photo.width.toFloat() / photo.height, Shot.FULL_BODY)
