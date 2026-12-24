@@ -3,12 +3,12 @@ package io.github.jazztong.cocam
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,17 +18,21 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -40,13 +44,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.CameraMode
+import io.github.jazztong.cocam.coach.Move
 import io.github.jazztong.cocam.coach.Shot
 
-private val ZOOMS = listOf(1f, 2f, 3f, 0.6f)
+private val ZOOMS = listOf(0.6f, 1f, 2f, 3f)
 
 /** NOT_ALLOWED until the user turns it on in the phone's settings, LOST when the camera's controls were not found. */
 enum class ControlState { NOT_OFFERED, NOT_ALLOWED, BY_HAND, AUTOMATIC, LOST }
@@ -69,8 +76,21 @@ fun ScreenGuide(seen: ScreenAdvice?) {
     }
 }
 
+/** What the menu of the guide can do. */
+class GuideActions(
+    val onMenu: (Boolean) -> Unit = {},
+    val onShot: (Shot) -> Unit = {},
+    val onZoom: (Float) -> Unit = {},
+    val onNextPose: () -> Unit = {},
+    val onAsk: () -> Unit = {},
+    val onSample: () -> Unit = {},
+    val onOpenApp: () -> Unit = {},
+    val onDrag: (Float) -> Unit = {},
+    val onClose: () -> Unit = {},
+)
+
 /**
- * What to do next, in a bar that can be dragged out of the way.
+ * What to do next, in a bar that can be dragged out of the way. Everything else is in its menu.
  *
  * @param settings who sets the camera
  * @param turn how far the camera's picture has to be turned to be upright; the text turns along with the phone
@@ -81,127 +101,173 @@ fun GuideCard(
     turn: Int,
     shot: Shot,
     zoom: Float,
-    onShot: (Shot) -> Unit,
-    onZoom: (Float) -> Unit,
-    onNextPose: () -> Unit,
     settings: CameraSettings,
     chatGpt: ChatGpt,
-    onAsk: () -> Unit,
     sampleShown: Boolean,
-    onSample: () -> Unit,
-    onDrag: (Float) -> Unit,
-    onClose: () -> Unit,
+    menu: Boolean,
+    actions: GuideActions,
 ) {
     val haptics = LocalHapticFeedback.current
-    val drag by rememberUpdatedState(onDrag)
+    val drag by rememberUpdatedState(actions.onDrag)
     val ready = advice?.ready == true
     LaunchedEffect(ready) { if (ready) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
 
     val icon = @Composable {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(28.dp), advice?.shot)
-            ShotScore(advice)
+        Column(Modifier.widthIn(min = 38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val pose = advice?.pose?.takeIf { advice.instruction.move in POSING }
+            if (pose != null) PoseFigure(pose, Modifier.size(30.dp, 54.dp))
+            else MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(32.dp), advice?.shot)
+            if (pose == null) ShotScore(advice)
         }
     }
-    val plan = @Composable {
-        // ChatGPT chooses the shot itself, and there is no room for both.
-        if (chatGpt.useful) {
-            CardButton(if (chatGpt.busy) "…" else "AI", stringResource(R.string.chatgpt_ask), onAsk)
-        } else {
-            val shotName = stringResource(shot.label)
-            CardButton(shotName, stringResource(R.string.guide_shot, shotName)) {
-                onShot(SHOT_CHOICES[(SHOT_CHOICES.indexOf(shot) + 1) % SHOT_CHOICES.size])
-            }
+    val buttons = @Composable {
+        if (advice == null) {
+            BarButton("✕", stringResource(R.string.guide_stop), onClick = actions.onClose)
+        } else if (chatGpt.useful) {
+            BarButton(if (chatGpt.busy) "…" else stringResource(R.string.guide_ask), stringResource(R.string.chatgpt_ask), actions.onAsk)
         }
+        BarButton(if (menu) "▴" else "•••", stringResource(R.string.guide_menu)) { actions.onMenu(!menu) }
     }
-    val zoomed = @Composable {
-        CardButton("${zoomLabel(zoom)}×", stringResource(R.string.guide_zoom, zoomLabel(zoom))) {
-            onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])
-        }
-    }
-    val sample = @Composable { CardButton("🖼", stringResource(if (sampleShown) R.string.sample_hide else R.string.sample_on), onSample) }
-    val close = @Composable { CardButton("✕", stringResource(R.string.guide_stop), onClose) }
+    val choices = @Composable { GuideMenu(shot, zoom, settings, sampleShown, actions) }
 
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
         // Plain black, so the bar is not mistaken for part of the camera's picture.
         val card = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 8.dp)
             .background(Color.Black, RoundedCornerShape(16.dp))
+            .border(2.dp, if (ready) Good else Color.Black, RoundedCornerShape(16.dp))
             .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> drag(dy) } }
         if (turn % 180 == 0) {
-            Row(
-                card.turned(-turn).padding(horizontal = 10.dp, vertical = 5.dp).heightIn(max = 72.dp),
-                Arrangement.spacedBy(8.dp),
-                Alignment.CenterVertically,
-            ) {
-                icon()
-                CardText(advice, settings, chatGpt, Modifier.weight(1f), lines = 4)
-                PoseButton(advice, onNextPose)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    plan()
-                    zoomed()
+            Column(card.turned(-turn).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Row(
+                    // The same height for one line or three, so that nothing jumps.
+                    Modifier.height(62.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                ) {
+                    icon()
+                    CardText(advice, settings, chatGpt, Modifier.weight(1f), lines = 3)
+                    buttons()
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    close()
-                    sample()
-                }
+                if (menu) choices()
             }
         } else {
             Column(
-                card.height(104.dp).turned(-turn).fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
+                card.height(if (menu) 360.dp else 104.dp).turned(-turn).fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
                 Arrangement.spacedBy(8.dp),
                 Alignment.CenterHorizontally,
             ) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                if (menu) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+                    choices()
+                } else {
                     icon()
-                    PoseButton(advice, onNextPose)
-                }
-                CardText(advice, settings, chatGpt, Modifier.weight(1f).fillMaxWidth(), lines = 9)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plan()
-                    zoomed()
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sample()
-                    close()
+                    CardText(advice, settings, chatGpt, Modifier.weight(1f).fillMaxWidth(), lines = 8)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
                 }
             }
         }
     }
 }
 
-/** @param lines how many fit in all */
+/** Where the pose to copy says more than an arrow. */
+private val POSING = setOf(Move.STAND_HERE, Move.RAISE_ARM, Move.LOWER_ARM, Move.BEND_ELBOW, Move.MOVE_LEG)
+
+/** Everything that is not needed for every photo, in words. */
+@Composable
+private fun GuideMenu(shot: Shot, zoom: Float, settings: CameraSettings, sampleShown: Boolean, actions: GuideActions) {
+    // The guide pauses while the menu covers the picture, so every choice closes it.
+    fun closing(action: () -> Unit) = {
+        actions.onMenu(false)
+        action()
+    }
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp),
+    ) {
+        MenuRow(R.string.menu_shot) {
+            for (choice in SHOT_CHOICES) {
+                MenuButton(stringResource(choice.label), choice == shot, closing { actions.onShot(choice) })
+            }
+        }
+        if (settings.control != ControlState.AUTOMATIC) {
+            MenuRow(R.string.menu_zoom) {
+                for (choice in ZOOMS) MenuButton("${zoomLabel(choice)}×", choice == zoom, closing { actions.onZoom(choice) })
+            }
+        }
+        MenuRow(R.string.menu_help) {
+            MenuButton(stringResource(R.string.next_pose), onClick = closing(actions.onNextPose))
+            MenuButton(stringResource(R.string.sample), sampleShown, closing(actions.onSample))
+            settings.onTap?.let {
+                val label = when (settings.control) {
+                    ControlState.NOT_ALLOWED -> R.string.menu_control_allow
+                    ControlState.LOST -> R.string.menu_control_lost
+                    else -> R.string.menu_control
+                }
+                MenuButton(stringResource(label), settings.control == ControlState.AUTOMATIC, closing(it))
+            }
+        }
+        MenuRow(R.string.app_name) {
+            MenuButton(stringResource(R.string.menu_open), onClick = closing(actions.onOpenApp))
+            MenuButton(stringResource(R.string.guide_stop), onClick = actions.onClose)
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(title: Int, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(stringResource(title), color = Color.LightGray, fontSize = 12.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+}
+
+@Composable
+private fun MenuButton(text: String, chosen: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.heightIn(min = 42.dp).widthIn(min = 48.dp).clip(shape).background(if (chosen) Good else Color(0xFF2A3038))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Text(text, color = if (chosen) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+}
+
+/** What to do, and why. A line in between only shows while there is news from ChatGPT or something to set by hand. */
 @Composable
 private fun CardText(advice: Advice?, settings: CameraSettings, chatGpt: ChatGpt, modifier: Modifier, lines: Int) {
     val resources = LocalResources.current
     val text = advice?.let(resources::instruction) ?: stringResource(R.string.guide_searching)
-    val onTap by rememberUpdatedState(settings.onTap)
     var used by remember(text) { mutableIntStateOf(1) }
+    val news = isNews(chatGpt.status)
+    val mode = modeToSet(advice, settings.control)
     Column(modifier, Arrangement.Center) {
         Text(
             text, color = if (advice?.ready == true) Good else Adjust,
-            fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
-            maxLines = lines - 2, overflow = TextOverflow.Ellipsis, onTextLayout = { used = it.lineCount },
+            fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+            maxLines = lines - 1, overflow = TextOverflow.Ellipsis, onTextLayout = { used = it.lineCount },
         )
-        ChatGptLine(chatGpt.status, onWhy = chatGpt::sayWhy)
-        if (advice == null) return@Column
-        Text(
-            resources.settings(advice, settings.control),
-            // Not a button to screen readers: its minimum size would cover the instruction above it.
-            Modifier.pointerInput(Unit) { detectTapGestures { onTap?.invoke() } },
-            color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
-            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        // A long instruction leaves no room for more.
-        val left = lines - used - 2
-        if (left < 1) return@Column
-        val box = if (advice.framing != null && !advice.ready) stringResource(R.string.fill_with_box) else null
-        (resources.detail(advice) ?: box ?: resources.planText(advice)).let {
+        var left = lines - used
+        if (news && left > 0) {
+            ChatGptLine(chatGpt.status, onWhy = chatGpt::sayWhy)
+            left--
+        } else if (mode != null && left > 0) {
             Text(
-                it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp,
-                maxLines = left, overflow = TextOverflow.Ellipsis,
+                stringResource(R.string.camera_switch, mode), color = Color.White,
+                fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            left--
         }
+        if (advice == null || left < 1) return@Column
+        val box = if (advice.box != null && !advice.ready) stringResource(R.string.fill_with_box) else null
+        Text(
+            resources.detail(advice) ?: box ?: resources.planText(advice), color = Color.LightGray,
+            fontSize = 13.sp, lineHeight = 16.sp, maxLines = left, overflow = TextOverflow.Ellipsis,
+        )
     }
+}
+
+/** The mode to choose by hand, null when Co Cam does it or when the camera is most likely in it already. */
+@Composable
+private fun modeToSet(advice: Advice?, control: ControlState): String? {
+    var changed by remember { mutableStateOf(false) }
+    val mode = advice?.mode ?: return null
+    LaunchedEffect(mode) { if (mode != CameraMode.PHOTO) changed = true }
+    if (control == ControlState.AUTOMATIC || mode == CameraMode.PHOTO && !changed) return null
+    return LocalResources.current.modeName(mode)
 }
 
 /** How good the photo would be now, so that everyone sees each correction pay off. */
@@ -215,29 +281,18 @@ fun ShotScore(advice: Advice?) {
     )
 }
 
-/** The pose to copy. It is kept off the picture, where it could be taken for a real person. */
 @Composable
-private fun PoseButton(advice: Advice?, onNextPose: () -> Unit) {
-    val nextPose = stringResource(R.string.next_pose)
-    val pose = advice?.pose
+private fun BarButton(text: String, description: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.size(36.dp, 62.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onNextPose)
-            .semantics { contentDescription = nextPose }.padding(4.dp),
+        Modifier.size(46.dp, 52.dp).clip(shape).background(Color(0xFF2A3038))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
         Alignment.Center,
     ) {
-        if (pose != null) PoseFigure(pose, Modifier.fillMaxSize())
-        else Text(stringResource(R.string.pose_natural), color = Color.White, fontSize = 12.sp)
+        Text(
+            text, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2,
+        )
     }
-}
-
-@Composable
-private fun CardButton(text: String, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.widthIn(min = 40.dp).height(33.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 8.dp),
-        Alignment.Center,
-    ) { Text(text, color = Color.White, fontSize = 13.sp, maxLines = 1) }
 }

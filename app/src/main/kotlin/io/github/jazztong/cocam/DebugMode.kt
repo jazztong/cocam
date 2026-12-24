@@ -20,14 +20,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
-/** Turns the [DebugLog] on and off, and sends what it kept. */
 @Composable
 fun DebugMode() {
-    val context = LocalContext.current
     var explaining by remember { mutableStateOf(false) }
     FilterChip(DebugLog.on, { explaining = true }, { Text(stringResource(R.string.debug)) })
-    if (!explaining) return
-    val close = { explaining = false }
+    if (explaining) DebugDialog { explaining = false }
+}
+
+/** Turns the [DebugLog] on and off, and sends what it kept. */
+@Composable
+fun DebugDialog(close: () -> Unit) {
+    val context = LocalContext.current
     AlertDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.debug)) },

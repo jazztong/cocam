@@ -4,9 +4,9 @@ An Android camera that tells you where to stand and how to hold the phone when y
 
 Point it at a place. It recognises the kind of scene, decides how to frame the shot, and draws a figure where the person should stand, in the pose to copy. Then it gives one instruction at a time, such as "Take 2 steps back", "Lower the phone about 40 cm" or "Ask them to raise the arm on the left". When everything lines up, the frame turns green and the phone buzzes.
 
-**Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time. It works with the phone held upright or sideways. A box marks the best framing; move until it fills the picture.
+"Start guiding" does the same on top of the phone's own camera app, so you keep its lenses and processing. This is the smart guide. It reads a live copy of the screen, which Android asks you to allow each time. It works with the phone held upright or sideways. The bar shows one thing to do and why; everything else is in its menu. A box marks the best framing while it differs from the picture; move until it fills the picture. The guide stops by itself when no camera was open for five minutes.
 
-The `cocam-control` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. The line with the mode on the guide shows whether it is on, and tapping it opens the setting. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
+The `cocam-control` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. It is turned on under "Set up" on the first screen. Without it, the guide says which mode to switch to. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 
@@ -48,7 +48,7 @@ Two or more faces of similar size are framed as a group. The shot type, "Voice" 
 
 ## The best shot in the corner
 
-A small picture in the corner of the camera shows the photo to aim for, and is drawn again when the view or the plan changes. Tap it to make it large, so you can hold it up for everyone. "Preview", or 🖼 on the smart guide, hides it.
+A small picture in the corner of the camera shows the photo to aim for, and is drawn again when the view or the plan changes. Tap it to make it large, so you can hold it up for everyone. "Best shot picture" hides it, on the smart guide too.
 
 It takes what the camera sees, frames it the best way and draws a sample person in the suggested pose where yours should stand. Anyone already in the picture is smoothed over. A place, a group or someone who looks best left alone is only framed. The phone draws it by itself in a moment, so it is an illustration and not a real photo. On the smart guide the lines disappear for half a second each time, to get a clean look at the scene.
 
@@ -60,13 +60,13 @@ The number from 1 to 10 says how good the photo would be now, so you see every c
 
 "Connect ChatGPT" signs you in through your browser with [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and uses your own plan, so no API key is needed. "Ask ChatGPT" then sends one small copy of the picture and gets back a plan: the framing, where to stand, the poses and a tip. The live guidance towards that plan still runs on the phone. OpenAI decides which plans can be used this way.
 
-A line on the camera and on the smart guide says what ChatGPT is doing: not connected, ready, looking or drawing with the seconds, done or failed. Tap it after a failure to see the reason.
+A line on the camera and on the smart guide says what ChatGPT is doing: looking or drawing with the seconds, done or failed. Tap it after a failure to see the reason. When there is no news, the line is not there.
 
 ### Real pictures of the best shot
 
 With a paid ChatGPT plan, "Ask ChatGPT" can also make the picture in the corner from what the camera sees. It takes a minute or two and counts towards your plan. It is marked "ChatGPT" and stays until you hide it or ask again. If it fails, Co Cam says why and the quick picture stays.
 
-OpenAI makes pictures on your plan only through its own [Codex](https://github.com/openai/codex) program, so an unchanged copy of it is part of the app, and makes the app more than twice as large. "Set up pictures" under "ChatGPT" starts it and opens its sign-in page. This is a second sign-in, next to the one above. Codex runs only while you sign in or wait for a picture. It has no access to commands or plugins, and Co Cam lets it connect to OpenAI only.
+OpenAI makes pictures on your plan only through its own [Codex](https://github.com/openai/codex) program, so an unchanged copy of it is part of the app, and makes the app more than twice as large. This takes a second sign-in, which opens by itself after the one above. "Set up pictures" under "ChatGPT" opens it again. Codex runs only while you sign in or wait for a picture. It has no access to commands or plugins, and Co Cam lets it connect to OpenAI only.
 
 ## Privacy
 
@@ -76,7 +76,7 @@ Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while 
 
 ### Debug mode
 
-"Debug mode" under "More" is for finding out why the guide was wrong. While it is on, Co Cam keeps the last 20 small pictures of what the camera saw, the advice, your settings, what ChatGPT answered, and the buttons it found in your camera app. "Send report" puts them in one PDF in Downloads and lets you choose where to send it. Nothing is sent by itself. Sign-in codes and e-mail addresses are left out, but the pictures are not, so look through the PDF first and do not attach it to a public issue. Turning the debug mode off deletes what was kept, but not the PDFs in Downloads.
+"Debug mode" on the first screen is for finding out why the guide was wrong. While it is on, Co Cam keeps the last 20 small pictures of what the camera saw, the advice, your settings, what ChatGPT answered, and the buttons it found in your camera app. "Send report" puts them in one PDF in Downloads and lets you choose where to send it. Nothing is sent by itself. Sign-in codes and e-mail addresses are left out, but the pictures are not, so look through the PDF first and do not attach it to a public issue. Turning the debug mode off deletes what was kept, but not the PDFs in Downloads.
 
 ## Install
 

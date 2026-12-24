@@ -73,24 +73,14 @@ val Posture.label
         Posture.HANDS_TOGETHER -> R.string.posture_together
     }
 
-/** What to choose in the phone's own camera, such as "Set PORTRAIT, 2×", or what is being chosen there. */
-fun Resources.settings(advice: Advice, control: ControlState): String {
-    val mode = getString(
-        when (advice.mode) {
-            CameraMode.PHOTO -> R.string.mode_photo
-            CameraMode.PORTRAIT -> R.string.mode_portrait
-            CameraMode.NIGHT -> R.string.mode_night
-        },
-    )
-    val wanted = advice.zoom?.let { getString(R.string.camera_mode_zoom, mode, zoomLabel(it)) } ?: mode
-    val text = when (control) {
-        ControlState.AUTOMATIC -> R.string.camera_auto
-        ControlState.NOT_ALLOWED -> R.string.camera_not_allowed
-        ControlState.LOST -> R.string.camera_lost
-        ControlState.NOT_OFFERED, ControlState.BY_HAND -> R.string.camera_set
-    }
-    return getString(text, wanted)
-}
+/** As the phone's own camera writes it. */
+fun Resources.modeName(mode: CameraMode) = getString(
+    when (mode) {
+        CameraMode.PHOTO -> R.string.mode_photo
+        CameraMode.PORTRAIT -> R.string.mode_portrait
+        CameraMode.NIGHT -> R.string.mode_night
+    },
+)
 
 /** A second, quieter line: bad light first, then the reason for the move, a pose to suggest or ChatGPT's tip. */
 fun Resources.detail(advice: Advice): String? {

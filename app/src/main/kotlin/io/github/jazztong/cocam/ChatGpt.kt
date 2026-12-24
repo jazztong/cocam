@@ -67,6 +67,9 @@ class ChatGpt private constructor(private val context: Context) {
     private val adviser by lazy { Adviser(Web, account) }
     private var waiting: Loopback? = null
 
+    /** Whether to go on with the sign-in for pictures. OpenAI keeps it apart, but for the user it is one thing. */
+    private var picturesNext = false
+
     init {
         worker.execute { report() }
     }
@@ -74,6 +77,7 @@ class ChatGpt private constructor(private val context: Context) {
     /** Opens the browser to sign in. Signing in again starts over. */
     fun connect() {
         waiting?.close()
+        picturesNext = false
         Thread {
             var mine: Loopback? = null
             try {
@@ -84,7 +88,10 @@ class ChatGpt private constructor(private val context: Context) {
                 val answer = loopback.await(pending)
                 account.finish(pending, answer)
                 adviser.forgetModel()
-                say(R.string.chatgpt_connected)
+                main.post {
+                    picturesNext = !pictures.ready
+                    say(if (picturesNext) R.string.chatgpt_connected_next else R.string.chatgpt_connected)
+                }
             } catch (e: CloudException) {
                 explain(e)
             } catch (e: IOException) {
@@ -99,8 +106,16 @@ class ChatGpt private constructor(private val context: Context) {
                     }
                 }
                 report()
+                main.post(::goOn)
             }
         }.start()
+    }
+
+    /** Opens the second sign-in once the user is back from the first, because Android opens no page from behind. */
+    fun goOn() {
+        if (!picturesNext || !MainActivity.visible) return
+        picturesNext = false
+        pictures.setUp()
     }
 
     /** What the browser shows at the end. It tries to come back here by itself. */

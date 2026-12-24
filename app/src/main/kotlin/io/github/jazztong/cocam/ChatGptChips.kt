@@ -36,31 +36,38 @@ fun AskChatGpt(chatGpt: ChatGpt, onAsk: () -> Unit) = AssistChip(
     enabled = !chatGpt.busy,
 )
 
-/** Connects ChatGPT, for plans and for pictures, and disconnects it. */
 @Composable
 fun ChatGptAccount(chatGpt: ChatGpt) {
     var explaining by remember { mutableStateOf(false) }
     val label = if (chatGpt.useful) R.string.chatgpt else R.string.chatgpt_connect
     AssistChip({ explaining = true }, { Text(stringResource(label)) })
-    if (!explaining) return
+    if (explaining) ChatGptDialog(chatGpt) { explaining = false }
+}
+
+/** Connects ChatGPT, for plans and for pictures, and disconnects it. */
+@Composable
+fun ChatGptDialog(chatGpt: ChatGpt, close: () -> Unit) {
     AlertDialog(
-        onDismissRequest = { explaining = false },
+        onDismissRequest = close,
         title = { Text(stringResource(R.string.chatgpt)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (chatGpt.connected) R.string.chatgpt_using else R.string.chatgpt_explain))
-                HorizontalDivider()
-                PictureSetUp(chatGpt.pictures)
+                // Until then it comes by itself after connecting.
+                if (chatGpt.useful || chatGpt.pictures.signingIn) {
+                    HorizontalDivider()
+                    PictureSetUp(chatGpt.pictures)
+                }
             }
         },
         confirmButton = {
             TextButton({
-                explaining = false
+                close()
                 if (chatGpt.connected) chatGpt.disconnect() else chatGpt.connect()
             }) { Text(stringResource(if (chatGpt.connected) R.string.chatgpt_disconnect else R.string.chatgpt_continue)) }
         },
         dismissButton = {
-            TextButton({ explaining = false }) {
+            TextButton(close) {
                 Text(stringResource(if (chatGpt.connected) R.string.chatgpt_close else R.string.guide_cancel))
             }
         },

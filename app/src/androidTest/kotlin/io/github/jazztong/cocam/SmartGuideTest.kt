@@ -76,7 +76,7 @@ class SmartGuideTest {
 
     /** The card redraws all the time, so the screen is never idle and remembered texts go stale. */
     @RequiresApi(34)
-    private fun cardSays(start: String, seconds: Int): Boolean {
+    private fun cardSays(part: String, seconds: Int): Boolean {
         Configurator.getInstance().waitForIdleTimeout = 200
         val end = System.currentTimeMillis() + seconds * 1000
         var redrawn = 0
@@ -89,7 +89,7 @@ class SmartGuideTest {
                 if (redrawn++ < 10) continue
                 emptyList()
             }
-            if (cardTexts.any { it.startsWith(start) }) return true
+            if (cardTexts.any { part in it }) return true
             if (System.currentTimeMillis() > end) return false
             Thread.sleep(300)
         }
@@ -98,10 +98,9 @@ class SmartGuideTest {
     @Test
     fun guidesOverAnotherCamera() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            device.wait(Until.findObject(By.textStartsWith("Smart")), 20_000).click()
-            device.wait(Until.findObject(By.text("Start")), 10_000).click()
-            assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Stop guide")), 20_000))
-            assertTrue("the phone's camera opens", device.wait(Until.gone(By.desc("Take photo").pkg(app)), 20_000))
+            device.wait(Until.findObject(By.text("Start guiding")), 20_000).click()
+            assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Guide menu")), 20_000))
+            assertTrue("the phone's camera opens", device.wait(Until.gone(By.text("Start guiding").pkg(app)), 20_000))
             Thread.sleep(6_000)
             saveScreenshot("guide_over_camera")
         }
@@ -119,21 +118,23 @@ class SmartGuideTest {
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
             // The emulator is slow here, and sometimes loses a tap.
             for (tap in 1..4) {
-                clickSteadily(By.descStartsWith("Zoom 1×"))
-                if (cardSays("2×", 5)) break
+                clickSteadily(By.desc("Guide menu"))
+                if (cardSays("Best shot picture", 5)) break
             }
+            saveScreenshot("guide_menu")
+            clickSteadily(By.text("2×"))
             val end = System.currentTimeMillis() + 15_000
             while (cardSays("Zoom in", 0) && System.currentTimeMillis() < end) Thread.sleep(300)
-            val follows = cardSays("2×", 0) && cardTexts.none { it.startsWith("Zoom in") }
+            val follows = cardTexts.isNotEmpty() && cardTexts.none { it.startsWith("Zoom in") }
             if (!follows) saveState("does_not_follow")
             assertTrue("follows the zoom, but says $cardTexts", follows)
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }
-            assertTrue("frames the place, but says $cardTexts", cardSays("Set PHOTO", 10))
+            assertTrue("frames the place, but says $cardTexts", cardSays("view alone", 10))
             // The box itself must never be taken for a person.
             repeat(8) {
                 Thread.sleep(1_000)
-                assertTrue("still sees nobody, but says $cardTexts", cardSays("Set PHOTO", 0))
+                assertTrue("still sees nobody, but says $cardTexts", cardSays("view alone", 0))
             }
             saveScreenshot("guide_over_empty")
             clickSteadily(By.desc("The best shot"))
@@ -141,9 +142,11 @@ class SmartGuideTest {
             Thread.sleep(1_000)
             saveScreenshot("guide_sample")
             clickSteadily(By.text("Tap to go back"))
-            assertTrue("guides again, but says $cardTexts", cardSays("Set PHOTO", 10))
-            device.findObject(By.desc("Stop guide")).click()
-            assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))
+            assertTrue("guides again, but says $cardTexts", cardSays("view alone", 10))
+            clickSteadily(By.desc("Guide menu"))
+            assertTrue("menu opens, but says $cardTexts", cardSays("Stop guide", 10))
+            clickSteadily(By.text("Stop guide"))
+            assertTrue("guide goes", device.wait(Until.gone(By.desc("Guide menu")), 10_000))
         }
     }
 
@@ -158,10 +161,9 @@ class SmartGuideTest {
         device.executeShellCommand("settings put secure accessibility_enabled 1")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                device.wait(Until.findObject(By.textStartsWith("Smart")), 20_000).click()
-                device.wait(Until.findObject(By.text("Start")), 10_000).click()
-                assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Stop guide")), 20_000))
-                assertTrue("the phone's camera opens", device.wait(Until.gone(By.desc("Take photo").pkg(app)), 20_000))
+                device.wait(Until.findObject(By.text("Start guiding")), 20_000).click()
+                assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Guide menu")), 20_000))
+                assertTrue("the phone's camera opens", device.wait(Until.gone(By.text("Start guiding").pkg(app)), 20_000))
                 assertNotNull("service runs", CameraControl.running)
             }
             val photo = testPhoto()
@@ -181,7 +183,7 @@ class SmartGuideTest {
                 while ((mode != "PORTRAIT" || zoom == "1") && System.currentTimeMillis() < end) Thread.sleep(300)
                 Thread.sleep(2_000)
                 saveScreenshot("sets_the_camera")
-                cardSays("Auto", 5)
+                cardSays("", 5)
                 assertEquals("mode, with $cardTexts", "PORTRAIT", mode)
                 assertTrue("zoom is $zoom", zoom == "2" || zoom == "3")
                 val chosen = zoom
@@ -192,12 +194,11 @@ class SmartGuideTest {
                     read.countDown()
                 }
                 assertTrue(read.await(10, TimeUnit.SECONDS))
-                for (part in listOf("PORTRAIT (chosen)", "Parts of the camera", "Tapped PORTRAIT", "Camera picture: ")) {
+                for (part in listOf("PORTRAIT (chosen)", "Parts of the camera", "Tapped PORTRAIT", "Camera picture: ", "on PORTRAIT", "on $chosen.0,")) {
                     assertTrue("notes $part, but has $noted", part in noted)
                 }
                 assertFalse("keeps pictures", " 0 pictures" in noted)
-                assertTrue("shows it, but says $cardTexts", cardSays("Auto: PORTRAIT", 5))
-                assertNotNull("follows the zoom", device.findObject(By.descStartsWith("Zoom $chosen×")))
+                assertTrue("nothing to set by hand, but says $cardTexts", cardTexts.none { it.startsWith("Switch to") })
 
                 // A choice by hand stays.
                 mode = "VIDEO"

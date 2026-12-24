@@ -62,8 +62,8 @@ import io.github.jazztong.cocam.coach.Shot
 
 val Good = Color(0xFF5BE38B)
 val Adjust = Color(0xFFFFC44D)
-private val Panel = Color(0xFF1B2026)
-private val Quiet = Color(0xFFB8C0C8)
+val Panel = Color(0xFF1B2026)
+val Quiet = Color(0xFFB8C0C8)
 
 data class CameraState(
     val advice: Advice?,
@@ -113,6 +113,7 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
                         Checks(state.advice)
                         Shots(state, actions)
                         Options(state, actions)
+                        SetUp(state)
                     }
                     Zooms(state, actions)
                     Shutter(state, actions)
@@ -132,10 +133,12 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .background(Panel, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 12.dp),
+                            Arrangement.spacedBy(6.dp),
                         ) {
                             Shots(state, actions)
                             Options(state, actions, everything = false)
+                            SetUp(state)
                         }
                     }
                 }
@@ -172,7 +175,7 @@ private fun Picture(
             state.advice?.let {
                 Text(LocalResources.current.planText(it), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            state.chatGpt?.let { ChatGptLine(it.status, onWhy = it::sayWhy) }
+            state.chatGpt?.let { if (isNews(it.status)) ChatGptLine(it.status, onWhy = it::sayWhy) }
         }
         state.sample?.let {
             // Away from where the person should be, and below the name of the plan.
@@ -254,7 +257,7 @@ private fun Checks(advice: Advice?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Shots(state: CameraState, actions: CameraActions) = Chips {
+private fun Shots(state: CameraState, actions: CameraActions) = Chips(R.string.menu_shot) {
     for (shot in SHOT_CHOICES) {
         FilterChip(state.shot == shot, { actions.onShot(shot) }, { Text(stringResource(shot.label)) })
     }
@@ -266,10 +269,8 @@ private fun NextPose(actions: CameraActions) =
 
 /** @param everything false when the ones used most are shown elsewhere */
 @Composable
-private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips {
-    if (everything) {
-        NextPose(actions)
-    }
+private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips(R.string.menu_help) {
+    if (everything) NextPose(actions)
     FilterChip(state.sampleShown, { actions.onSample(!state.sampleShown) }, { Text(stringResource(R.string.sample)) })
     FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
     FilterChip(
@@ -277,18 +278,21 @@ private fun Options(state: CameraState, actions: CameraActions, everything: Bool
         { actions.onAutoShutter(!state.autoShutter) },
         { Text(stringResource(R.string.option_auto_shutter)) },
     )
-    state.chatGpt?.let {
-        if (everything && it.useful) AskChatGpt(it, actions.onAskChatGpt)
-        ChatGptAccount(it)
-    }
+    state.chatGpt?.let { if (everything && it.useful) AskChatGpt(it, actions.onAskChatGpt) }
+}
+
+@Composable
+private fun SetUp(state: CameraState) = Chips(R.string.menu_set_up) {
+    state.chatGpt?.let { ChatGptAccount(it) }
     DebugMode()
 }
 
 @Composable
-private fun Chips(content: @Composable () -> Unit) {
+private fun Chips(title: Int? = null, content: @Composable () -> Unit) = Column {
+    if (title != null) Text(stringResource(title), Modifier.padding(horizontal = 14.dp), color = Quiet, fontSize = 12.sp)
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Arrangement.spacedBy(8.dp, if (title == null) Alignment.CenterHorizontally else Alignment.Start),
     ) { content() }
 }
 

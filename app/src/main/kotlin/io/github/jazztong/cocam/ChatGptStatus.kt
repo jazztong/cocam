@@ -25,6 +25,23 @@ enum class ChatGptStatus(val label: Int, val color: Color, val working: Boolean 
     FAILED(R.string.status_failed, Color(0xFFFF8A80)),
 }
 
+/** Whether there is something to tell now. What is done is only told for a while, so that it does not stay in the way. */
+@Composable
+fun isNews(status: ChatGptStatus): Boolean {
+    val lasts = when (status) {
+        ChatGptStatus.OFF, ChatGptStatus.ADVICE_ONLY, ChatGptStatus.READY -> return false
+        ChatGptStatus.LOOKING, ChatGptStatus.DRAWING -> return true
+        ChatGptStatus.ADVISED, ChatGptStatus.DREW -> 8_000L
+        ChatGptStatus.FAILED -> 30_000L
+    }
+    val fresh by produceState(true, status) {
+        value = true
+        delay(lasts)
+        value = false
+    }
+    return fresh
+}
+
 /** Tells at a glance whether ChatGPT is on, busy, done or failed. */
 @Composable
 fun ChatGptLine(status: ChatGptStatus, modifier: Modifier = Modifier, onWhy: () -> Unit) {

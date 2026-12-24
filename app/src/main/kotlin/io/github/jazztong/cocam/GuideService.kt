@@ -18,7 +18,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Gravity
@@ -71,6 +70,13 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var thumb: View? = null
     private var thumbShows by mutableStateOf<Sample?>(null)
     private var thumbWanted by mutableStateOf(true)
+    private var thumbArea: Box? = null
+
+    /** Whether the menu is open. It covers the picture, so the guide waits meanwhile. */
+    private var menu by mutableStateOf(false)
+
+    /** Since when no camera picture was on the screen, null while there is one. */
+    private var lostMs: Long? = null
 
     private val timing = SampleTiming()
     private var taking = false
@@ -128,6 +134,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             return
         }
         this.projection = projection
+        running = true
         projection.registerCallback(object : MediaProjection.Callback() {
             // The user can end screen sharing from the system, and locking the phone ends it too.
             override fun onStop() = stopSelf()
@@ -148,6 +155,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun show(advice: ScreenAdvice?) {
         seen = advice
         val reader = reader ?: return
+        stopWhenForgotten(advice != null)
         if (!DebugLog.on) return
         val covered = reader.covered?.let { "%.2f to %.2f".format(Locale.ROOT, it.start, it.endInclusive) }
         DebugLog.noteChange("Camera picture", when {
@@ -158,6 +166,23 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         if (advice == null) return
         val settings = "chosen $shot, zoom $zoom${if (reader.zoomKnown) "" else " assumed"}, roll ${advice.rollDeg}"
         DebugLog.saw(advice.advice, resources.instruction(advice.advice), settings, reader::picture)
+    }
+
+    /** Reads the screen no longer than it is of use. */
+    private fun stopWhenForgotten(found: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        val since = lostMs
+        if (found) lostMs = null
+        else if (since == null) lostMs = now
+        else if (now - since > FORGOTTEN_MS) {
+            Toast.makeText(this, R.string.guide_forgotten, Toast.LENGTH_LONG).show()
+            stopSelf()
+        }
+    }
+
+    private fun open(menu: Boolean) {
+        this.menu = menu
+        reader?.paused = menu
     }
 
     /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
@@ -214,6 +239,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     private fun end() {
+        running = false
         if (reader != null) DebugLog.note("Smart guide stopped")
         operating?.shutdown()
         operating = null
@@ -238,6 +264,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         card = null
         sample = null
         seen = null
+        menu = false
+        lostMs = null
     }
 
     private fun measure() {
@@ -277,45 +305,11 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 turn = seen?.turn ?: 0,
                 shot = shot,
                 zoom = zoom,
-                onShot = {
-                    shot = it
-                    reader?.guide?.shot = it
-                },
-                onZoom = {
-                    zoom = it
-                    reader?.zoom = it
-                    reader?.zoomKnown = true
-                },
-                onNextPose = { reader?.guide?.apply { poseTurn++ } },
                 settings = cameraSettings(),
                 chatGpt = ChatGpt.get(this),
-                onAsk = {
-                    reader?.let {
-                        ChatGpt.get(this).ask(it.picture(), it.guide) {
-                            // The guide needs a few pictures to follow the new plan.
-                            thumbWanted = true
-                            timing.forget()
-                            if (ChatGpt.get(this).pictures.drawing) main.postDelayed(::drawPicture, SAMPLE, PLAN_MS)
-                        }
-                    }
-                },
                 sampleShown = thumbWanted,
-                onSample = {
-                    thumbWanted = !thumbWanted
-                    timing.forget()
-                    if (!thumbWanted) {
-                        made = null
-                        ChatGpt.get(this).pictures.forget()
-                        dropThumb()
-                    }
-                },
-                onDrag = { dy ->
-                    val lowest = resources.displayMetrics.heightPixels * 0.8f
-                    cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
-                    card?.let { windows.updateViewLayout(it, cardParams) }
-                    cover(cardParams.y)
-                },
-                onClose = ::stopSelf,
+                menu = menu,
+                actions = actions(cardParams),
             )
         }.also {
             it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cover(cardParams.y) }
@@ -323,11 +317,51 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         }
     }
 
+    private fun actions(cardParams: WindowManager.LayoutParams) = GuideActions(
+        onMenu = ::open,
+        onShot = {
+            shot = it
+            reader?.guide?.shot = it
+        },
+        onZoom = {
+            zoom = it
+            reader?.zoom = it
+            reader?.zoomKnown = true
+        },
+        onNextPose = { reader?.guide?.apply { poseTurn++ } },
+        onAsk = {
+            open(menu = false)
+            reader?.let {
+                ChatGpt.get(this).ask(it.picture(), it.guide) {
+                    // The guide needs a few pictures to follow the new plan.
+                    thumbWanted = true
+                    timing.forget()
+                    if (ChatGpt.get(this).pictures.drawing) main.postDelayed(::drawPicture, SAMPLE, PLAN_MS)
+                }
+            }
+        },
+        onSample = {
+            thumbWanted = !thumbWanted
+            timing.forget()
+            if (!thumbWanted) {
+                made = null
+                ChatGpt.get(this).pictures.forget()
+                dropThumb()
+            }
+        },
+        onOpenApp = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+        onDrag = { dy ->
+            val lowest = resources.displayMetrics.heightPixels * 0.8f
+            cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
+            card?.let { windows.updateViewLayout(it, cardParams) }
+            cover(cardParams.y)
+        },
+        onClose = ::stopSelf,
+    )
+
     private fun cameraSettings() = when {
         !CameraControl.isOffered(this) -> CameraSettings()
-        CameraControl.running == null -> CameraSettings(ControlState.NOT_ALLOWED) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        CameraControl.running == null -> CameraSettings(ControlState.NOT_ALLOWED) { CameraControl.askFor(this) }
         !automatic -> CameraSettings(ControlState.BY_HAND) { automatic = true }
         !stuck -> CameraSettings(ControlState.AUTOMATIC) { automatic = false }
         else -> CameraSettings(ControlState.LOST) {
@@ -340,12 +374,17 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun refreshThumb() {
         val reader = reader ?: return
         main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
-        if (!thumbWanted && made == null || taking || sample != null) return
+        if (!thumbWanted && made == null || taking || sample != null || menu) return
         val now = seen
         if (now == null) {
             dropThumb()
             timing.forget()
             return
+        }
+        if (thumb != null && thumbArea != now.area) {
+            // Another app, or the phone was unfolded.
+            dropThumb()
+            timing.forget()
         }
         made?.let {
             thumbWanted = true
@@ -375,7 +414,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun drawPicture() {
         val reader = reader ?: return
         if (!ChatGpt.get(this).pictures.drawing) return
-        if (taking || sample != null || !reader.clear) {
+        if (taking || sample != null || menu || !reader.clear) {
             main.postDelayed(::drawPicture, SAMPLE, TICK_MS)
             return
         }
@@ -434,6 +473,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             y = top
         }
         thumbShows = shown
+        thumbArea = area
         reader.patch = Box(
             left.toFloat() / screenWidth, top.toFloat() / screenHeight,
             (left + width).toFloat() / screenWidth, (top + height).toFloat() / screenHeight,
@@ -511,6 +551,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     companion object {
+        var running = false
+            private set
+
         /**
          * What ChatGPT made. It stays until it is hidden or asked for again, because it takes a while and costs usage.
          * It is not lost when the guide is started again meanwhile.
@@ -530,6 +573,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private const val CLEAN_MS = 250L
         private const val GIVE_UP_MS = 2500L
         private const val TICK_MS = 400L
+        private const val FORGOTTEN_MS = 5 * 60_000L
 
         /** The long side of the small picture, as a part of the short side of the camera's picture. */
         private const val THUMB = 0.38f

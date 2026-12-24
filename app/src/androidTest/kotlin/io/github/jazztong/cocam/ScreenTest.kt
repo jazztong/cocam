@@ -71,9 +71,37 @@ class ScreenTest {
         device.executeShellCommand("wm density reset")
     }
 
+    /** From the first screen to the camera of the app itself. */
+    private fun openOwnCamera() = device.wait(Until.findObject(By.text("Use Co Cam's camera")), 20_000).click()
+
+    @Test
+    fun startsWithOneButton() {
+        device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW deny")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull(device.wait(Until.findObject(By.text("Start guiding")), 20_000))
+                saveScreenshot("home")
+                device.findObject(By.text("Show on top of your camera")).click()
+                assertTrue("settings open", device.wait(Until.gone(By.text("Start guiding")), 20_000))
+                Thread.sleep(2_000)
+                device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+                // Back by itself, and on to what Android asks before it shares the screen.
+                val asked = device.wait(Until.findObject(By.pkg("com.android.systemui").textContains("Co Cam")), 20_000)
+                saveScreenshot("asks_for_screen")
+                assertNotNull("goes on by itself", asked)
+                device.pressBack()
+                assertNotNull(device.wait(Until.findObject(By.text("✓ On")), 10_000))
+                saveScreenshot("home_ready")
+            }
+        } finally {
+            device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        }
+    }
+
     @Test
     fun takesAPhoto() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            openOwnCamera()
             assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 20_000))
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
@@ -124,6 +152,7 @@ class ScreenTest {
     @Test
     fun explainsChatGpt() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            openOwnCamera()
             device.wait(Until.findObject(By.text("More")), 20_000).click()
             val connect = device.wait(Until.findObject(By.text("Connect ChatGPT")), 10_000)
             saveScreenshot("more")
@@ -138,6 +167,7 @@ class ScreenTest {
     fun makesADebugReport() {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                openOwnCamera()
                 device.wait(Until.findObject(By.text("More")), 20_000).click()
                 device.wait(Until.findObject(By.text("Debug mode")), 10_000).click()
                 device.wait(Until.findObject(By.text("Turn on")), 10_000).click()
@@ -199,7 +229,7 @@ class ScreenTest {
     /** A camera app that does not turn, held sideways with the top of the phone to the left or to the right. */
     @Test
     fun guidesSideways() {
-        for (turn in listOf(90, 270)) {
+        for ((turn, menu) in listOf(0 to true, 90 to false, 270 to false, 90 to true)) {
             val upright = testPhoto()
             val lying = Bitmap.createBitmap(
                 upright, 0, 0, upright.width, upright.height, Matrix().apply { postRotate(-turn.toFloat()) }, true,
@@ -218,13 +248,14 @@ class ScreenTest {
                             )
                             ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
                             Box(Modifier.offset(y = 34.dp)) {
-                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, true, {}, {}, {})
+                                val settings = CameraSettings(ControlState.NOT_ALLOWED) {}
+                                GuideCard(advice, turn, Shot.AUTO, 2f, settings, ChatGpt.get(context), true, menu, GuideActions())
                             }
                         }
                     }
                 }
                 Thread.sleep(1_500)
-                saveScreenshot("sideways_$turn")
+                saveScreenshot(if (menu) "menu_$turn" else "sideways_$turn")
             }
         }
     }
@@ -269,6 +300,7 @@ class ScreenTest {
     @Test
     fun opensThePreview() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            openOwnCamera()
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             clickSteadily(By.desc("The best shot"))
             assertNotNull("preview opens", device.wait(Until.findObject(By.text("Tap to go back")), 10_000))

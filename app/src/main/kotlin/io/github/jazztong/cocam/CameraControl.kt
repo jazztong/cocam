@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -43,6 +44,10 @@ class CameraControl : AccessibilityService() {
 
     override fun onServiceConnected() {
         running = this
+        if (!asked) return
+        asked = false
+        // Saves the user the way back from the settings.
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -120,6 +125,14 @@ class CameraControl : AccessibilityService() {
         /** The service, once the user turned it on in the phone's settings. */
         var running by mutableStateOf<CameraControl?>(null)
             private set
+
+        private var asked = false
+
+        /** Opens the phone's settings, where only the user can turn this on. */
+        fun askFor(context: Context) {
+            asked = true
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
 
         @VisibleForTesting
         @Volatile var alsoCamera: String? = null

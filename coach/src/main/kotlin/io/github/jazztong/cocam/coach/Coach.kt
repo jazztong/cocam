@@ -457,13 +457,11 @@ class Coach {
         else -> null
     }
 
-    /** A new instruction must hold for a moment before it replaces the one on screen. */
+    /** A new instruction, or another number in it, must hold for a moment before it replaces the one on screen. */
     private fun steady(next: Instruction, now: Long): Instruction {
-        fun Instruction.sameAs(other: Instruction?) = move == other?.move && limb == other.limb
-        if (next.sameAs(shown)) {
+        if (next == shown) {
             pending = null
-            shown = next
-        } else if (!next.sameAs(pending)) {
+        } else if (next != pending) {
             pending = next
             pendingSinceMs = now
         } else if (now - pendingSinceMs >= HOLD_MS) {
