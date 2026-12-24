@@ -14,6 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Gravity
@@ -31,7 +32,12 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.jazztong.cocam.coach.Operator
+import io.github.jazztong.cocam.coach.Panel
 import io.github.jazztong.cocam.coach.Shot
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /** The smart guide: floats over the phone's camera app and coaches from what is on the screen. */
@@ -53,6 +59,10 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var seen by mutableStateOf<ScreenAdvice?>(null)
     private var shot by mutableStateOf(Shot.AUTO)
     private var zoom by mutableFloatStateOf(1f)
+
+    private var operating: ScheduledExecutorService? = null
+    private var automatic by mutableStateOf(true)
+    private var stuck by mutableStateOf(false)
 
     private val screenChanges = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -102,9 +112,42 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         displays.registerDisplayListener(screenChanges, main)
         measure()
         showWindows()
+        val operator = Operator()
+        operating = Executors.newSingleThreadScheduledExecutor().also {
+            it.scheduleWithFixedDelay({ operate(operator) }, 1000, 700, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
+    private fun operate(operator: Operator) {
+        val control = CameraControl.running ?: return
+        val look = control.look() ?: return
+        val panel = Panel.read(look.controls)
+        val advice = seen?.advice
+        // Not before someone is there, so the camera is left alone until it is needed.
+        val tap = if (automatic && advice?.subject != null) {
+            operator.next(panel, advice.mode, advice.zoom, SystemClock.elapsedRealtime())
+        } else {
+            null
+        }
+        val guide = reader?.guide
+        if (tap != null && advice != null && guide != null) {
+            guide.settle(advice.shot)
+            control.tap(look.node(tap))
+        }
+        val stuckNow = operator.stuck
+        main.post {
+            stuck = stuckNow
+            panel.zoom?.let {
+                zoom = it
+                reader?.zoom = it
+            }
+        }
     }
 
     private fun end() {
+        operating?.shutdown()
+        operating = null
         displays.unregisterDisplayListener(screenChanges)
         tilt.stop()
         reader?.close()
@@ -157,6 +200,10 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     reader?.zoom = it
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
+                settings = CameraSettings(
+                    automatic = CameraControl.running != null && automatic && !stuck,
+                    onToggle = if (CameraControl.running == null) null else ({ automatic = !automatic }),
+                ),
                 chatGpt = ChatGpt.get(this),
                 onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture(), it.guide) } },
                 onDrag = { dy ->

@@ -47,6 +47,9 @@ import io.github.jazztong.cocam.coach.Shot
 
 private val ZOOMS = listOf(1f, 2f, 3f, 0.6f)
 
+/** @param onToggle null when the app may not set the camera */
+class CameraSettings(val automatic: Boolean = false, val onToggle: (() -> Unit)? = null)
+
 /** The outline, laid exactly over the picture of the camera app below. */
 @Composable
 fun ScreenGuide(seen: ScreenAdvice?) {
@@ -65,6 +68,7 @@ fun ScreenGuide(seen: ScreenAdvice?) {
 /**
  * What to do next, in a bar that can be dragged out of the way.
  *
+ * @param settings who sets the camera
  * @param turn how far the camera's picture has to be turned to be upright; the text turns along with the phone
  */
 @Composable
@@ -76,6 +80,7 @@ fun GuideCard(
     onShot: (Shot) -> Unit,
     onZoom: (Float) -> Unit,
     onNextPose: () -> Unit,
+    settings: CameraSettings,
     chatGpt: ChatGpt,
     onAsk: () -> Unit,
     onDrag: (Float) -> Unit,
@@ -119,7 +124,7 @@ fun GuideCard(
                 Alignment.CenterVertically,
             ) {
                 icon()
-                CardText(advice, Modifier.weight(1f), lines = 4)
+                CardText(advice, settings, Modifier.weight(1f), lines = 4)
                 PoseButton(advice, onNextPose)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     plan()
@@ -137,7 +142,7 @@ fun GuideCard(
                     icon()
                     PoseButton(advice, onNextPose)
                 }
-                CardText(advice, Modifier.weight(1f).fillMaxWidth(), lines = 9)
+                CardText(advice, settings, Modifier.weight(1f).fillMaxWidth(), lines = 9)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     plan()
                     zoomed()
@@ -150,7 +155,7 @@ fun GuideCard(
 
 /** @param lines how many fit in all */
 @Composable
-private fun CardText(advice: Advice?, modifier: Modifier, lines: Int) {
+private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifier, lines: Int) {
     val resources = LocalResources.current
     val text = advice?.let(resources::instruction) ?: stringResource(R.string.guide_searching)
     var used by remember(text) { mutableIntStateOf(1) }
@@ -162,7 +167,9 @@ private fun CardText(advice: Advice?, modifier: Modifier, lines: Int) {
         )
         if (advice == null) return@Column
         Text(
-            resources.settings(advice), color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
+            resources.settings(advice, settings.automatic),
+            settings.onToggle?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier,
+            color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         val box = if (advice.framing != null && !advice.ready) stringResource(R.string.fill_with_box) else null

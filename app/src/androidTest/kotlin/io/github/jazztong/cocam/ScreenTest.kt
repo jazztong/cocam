@@ -3,6 +3,7 @@ package io.github.jazztong.cocam
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -28,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.jazztong.cocam.coach.Box as CoachBox
@@ -144,7 +146,7 @@ class ScreenTest {
                             )
                             ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
                             Box(Modifier.offset(y = 34.dp)) {
-                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, ChatGpt.get(context), {}, {}, {})
+                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, {}, {})
                             }
                         }
                     }
@@ -222,6 +224,14 @@ class ScreenTest {
 }
 
 /** The emulator reports its own slow apps in a box that covers ours. */
+/** Tests normally switch accessibility services off, and one of them is under test. */
+val automation: UiAutomation
+    get() {
+        val flags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        Configurator.getInstance().uiAutomationFlags = flags
+        return InstrumentationRegistry.getInstrumentation().getUiAutomation(flags)
+    }
+
 fun closeSystemBoxes() {
     val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     device.findObject(By.res("android:id/aerr_close"))?.click()
@@ -229,7 +239,7 @@ fun closeSystemBoxes() {
 
 fun saveScreenshot(name: String) {
     val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-    val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+    val shot = automation.takeScreenshot() ?: return
     File(folder).mkdirs()
     File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }

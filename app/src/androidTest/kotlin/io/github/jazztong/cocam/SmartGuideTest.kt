@@ -3,16 +3,24 @@ package io.github.jazztong.cocam
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Paint
-import androidx.annotation.RequiresApi
 import androidx.activity.compose.setContent
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -30,6 +38,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -65,7 +74,7 @@ class SmartGuideTest {
         Configurator.getInstance().waitForIdleTimeout = 200
         val end = System.currentTimeMillis() + seconds * 1000
         while (true) {
-            instrumentation.uiAutomation.clearCache()
+            automation.clearCache()
             cardTexts = try {
                 device.findObjects(By.pkg(app)).mapNotNull { it.text }
             } catch (_: StaleObjectException) {
@@ -109,6 +118,72 @@ class SmartGuideTest {
             saveScreenshot("guide_over_empty")
             device.findObject(By.desc("Stop guide")).click()
             assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))
+        }
+    }
+
+    /** Switches on the real accessibility service, over a stand-in for a camera app. */
+    @Test
+    fun setsTheCamera() {
+        automation
+        val service = "$app/io.github.jazztong.cocam.CameraControl"
+        CameraControl.alsoCamera = app
+        device.executeShellCommand("settings put secure enabled_accessibility_services $service")
+        device.executeShellCommand("settings put secure accessibility_enabled 1")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                device.wait(Until.findObject(By.textStartsWith("Smart")), 20_000).click()
+                device.wait(Until.findObject(By.text("Start")), 10_000).click()
+                assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Stop guide")), 20_000))
+                assertTrue("the phone's camera opens", device.wait(Until.gone(By.desc("Take photo").pkg(app)), 20_000))
+                assertNotNull("service runs", CameraControl.running)
+            }
+            val photo = testPhoto()
+            var mode by mutableStateOf("PHOTO")
+            var zoom by mutableStateOf("1")
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity {
+                    it.setContent {
+                        CameraLike(photo)
+                        Column(Modifier.fillMaxSize(), Arrangement.Bottom) {
+                            Choices(listOf("0.5", "1", "2", "3", "6"), zoom, mark = "x") { zoom = it }
+                            Choices(listOf("NIGHT", "PORTRAIT", "PHOTO", "VIDEO"), mode) { mode = it }
+                        }
+                    }
+                }
+                val end = System.currentTimeMillis() + 40_000
+                while ((mode != "PORTRAIT" || zoom == "1") && System.currentTimeMillis() < end) Thread.sleep(300)
+                Thread.sleep(2_000)
+                saveScreenshot("sets_the_camera")
+                assertEquals("mode", "PORTRAIT", mode)
+                assertTrue("zoom is $zoom", zoom == "2" || zoom == "3")
+                val chosen = zoom
+                assertTrue("shows it, but says $cardTexts", cardSays("Auto: PORTRAIT", 5))
+                assertNotNull("follows the zoom", device.findObject(By.descStartsWith("Zoom $chosen×")))
+
+                // A choice by hand stays.
+                mode = "VIDEO"
+                Thread.sleep(6_000)
+                assertEquals("hands off", "VIDEO", mode)
+                assertEquals("no runaway zoom", chosen, zoom)
+            }
+        } finally {
+            device.executeShellCommand("settings delete secure enabled_accessibility_services")
+            CameraControl.alsoCamera = null
+        }
+    }
+}
+
+/** A row of texts with one chosen, which is how camera apps show modes and zooms. */
+@Composable
+private fun Choices(names: List<String>, chosen: String, mark: String = "", onChoose: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 40.dp), Arrangement.SpaceEvenly) {
+        for (name in names) {
+            val isChosen = name == chosen
+            Text(
+                if (isChosen) name + mark else name,
+                Modifier.selectable(isChosen) { onChoose(name) }.padding(8.dp),
+                color = if (isChosen) Color.Yellow else Color.White,
+            )
         }
     }
 }

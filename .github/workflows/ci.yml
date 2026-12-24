@@ -23,12 +23,14 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :coach:test :cloud:test :app:lintRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
-      - run: cp app/build/outputs/apk/release/app-release.apk cocam.apk
+      - run: ./gradlew :coach:test :cloud:test :app:lintControlRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
+      - run: |
+          cp app/build/outputs/apk/plain/release/app-plain-release.apk cocam.apk
+          cp app/build/outputs/apk/control/release/app-control-release.apk cocam-control.apk
       - uses: actions/upload-artifact@v7
         with:
           name: cocam-apk
-          path: cocam.apk
+          path: cocam*.apk
 
   device:
     runs-on: ubuntu-latest
@@ -47,7 +49,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: ./gradlew :app:assembleControlDebug :app:assembleControlDebugAndroidTest
       - uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -62,7 +64,7 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb shell wm density 421
             adb shell wm density reset
-            ./gradlew :app:connectedDebugAndroidTest --stacktrace
+            ./gradlew :app:connectedControlDebugAndroidTest --stacktrace
       - name: Show failed tests
         if: failure()
         run: grep -rh -A12 "<failure" app/build/outputs/androidTest-results/connected || true
@@ -99,7 +101,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: cocam-apk
-      - run: gh release create "v0.1.${{ github.run_number }}" cocam.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+      - run: gh release create "v0.1.${{ github.run_number }}" cocam.apk cocam-control.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -121,4 +123,4 @@ jobs:
       - run: |
           gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --title Preview --notes "$NOTES"
           gh release edit preview --notes "$NOTES"
-          gh release upload preview cocam.apk --clobber
+          gh release upload preview cocam.apk cocam-control.apk --clobber

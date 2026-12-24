@@ -25,6 +25,18 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     /** How often another pose was asked for. */
     @Volatile var poseTurn = 0
 
+    /** The shot that the camera was set up for, and when someone was last seen in it. */
+    private class Settled(val shot: Shot) {
+        var seenMs: Long? = null
+    }
+
+    @Volatile private var settled: Settled? = null
+
+    /** Keeps to this shot while the person stays, or a new zoom would make another shot look like the better one. */
+    fun settle(shot: Shot) {
+        if (this.shot == Shot.AUTO && shot != Shot.GROUP) settled = Settled(shot)
+    }
+
     private val director = Director()
     private val filter = PersonFilter()
     private val coach = Coach()
@@ -42,6 +54,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     fun follow(plan: Plan) {
         poseTurn = 0
         outside = Outside(plan)
+        settled = null
     }
 
     fun advise(
@@ -68,6 +81,18 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             zoom = zoom,
             maxZoom = maxZoom,
         )
-        return coach.advise(frame, shot, outside?.plan ?: plan, poseTurn).also { last = it }
+        val kept = settled?.takeIf { shot == Shot.AUTO && people.faces.size < 2 }
+        val advice = coach.advise(frame, kept?.shot ?: shot, outside?.plan ?: plan, poseTurn)
+        last = advice
+        kept?.let {
+            val seen = it.seenMs
+            if (advice.subject != null || seen == null) it.seenMs = timeMs
+            else if (timeMs - seen > GONE_MS) settled = null
+        }
+        return advice
+    }
+
+    private companion object {
+        const val GONE_MS = 2000L
     }
 }

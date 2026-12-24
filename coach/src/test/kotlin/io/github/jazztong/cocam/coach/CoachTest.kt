@@ -451,3 +451,51 @@ class SettingsTest {
         assertEquals(1f, advice.zoom!!, 0f)
     }
 }
+
+class PanelTest {
+    private fun row(y: Float, chosen: String, vararg names: String) = names.mapIndexed { i, name ->
+        Control(name, Box(i * 0.15f, y, i * 0.15f + 0.1f, y + 0.03f), name == chosen)
+    }
+
+    /** As on the Honor, where only the x marks the zoom in use. */
+    private fun camera(mode: String = "PHOTO", vararg zooms: String = arrayOf("0.5", "1x", "2", "3", "6")) =
+        row(0.05f, "", "10", "3") + row(0.67f, "", *zooms) + row(0.77f, mode, "NIGHT", "PORTRAIT", "PHOTO", "VIDEO", "PRO")
+
+    @Test fun `finds the modes and the zoom`() {
+        val controls = camera()
+        val panel = Panel.read(controls)
+        assertEquals(CameraMode.PHOTO, panel.mode)
+        assertEquals(1f, panel.zoom!!, 0f)
+        assertEquals("2", controls[panel.zooms.getValue(2f)].text)
+        assertEquals(0.685f, controls[panel.zooms.getValue(3f)].box.centerY, 0.001f)
+        assertEquals("PORTRAIT", controls[panel.modes.getValue(CameraMode.PORTRAIT)].text)
+    }
+
+    @Test fun `a lone number is not a zoom`() = assertTrue(Panel.read(row(0.05f, "", "10", "3")).zooms.isEmpty())
+
+    @Test fun `sets the mode, then the zoom, then stops`() {
+        val operator = Operator()
+        fun tap(controls: List<Control>, time: Long) =
+            operator.next(Panel.read(controls), CameraMode.PORTRAIT, 2f, time)?.let { controls[it].text }
+        assertNull("not at once", tap(camera(), 0))
+        assertEquals("PORTRAIT", tap(camera(), 2000))
+        assertNull("gives it time", tap(camera("PORTRAIT"), 2700))
+        assertEquals("2", tap(camera("PORTRAIT"), 4000))
+        val done = camera("PORTRAIT", "0.5", "1", "2x", "3", "6")
+        assertNull(tap(done, 6000))
+        assertNull("a change by hand stays", tap(camera("PHOTO"), 9000))
+        assertTrue(!operator.stuck)
+    }
+
+    @Test fun `leaves video alone`() {
+        val operator = Operator()
+        val panel = Panel.read(camera("VIDEO"))
+        repeat(9) { assertNull(operator.next(panel, CameraMode.PHOTO, 1f, it * 1000L)) }
+    }
+
+    @Test fun `says when the camera shows nothing it knows`() {
+        val operator = Operator()
+        repeat(3) { assertNull(operator.next(Panel.read(emptyList()), CameraMode.PHOTO, 2f, it * 1000L)) }
+        assertTrue(operator.stuck)
+    }
+}
