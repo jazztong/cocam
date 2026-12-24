@@ -320,7 +320,7 @@ class ViewfinderTest {
         assertBox(photo, finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h))
         repeat(20) { finder.update(screen(photo), w, h) }
         assertBox(photo, finder.area)
-        repeat(20) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        repeat(45) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
         assertBox(Box(0f, 0f, 1f, 1f), finder.area)
     }
 
@@ -329,6 +329,20 @@ class ViewfinderTest {
         repeat(5) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
         repeat(40) { finder.update(screen(photo), w, h) }
         assertBox(photo, finder.area)
+    }
+
+    @Test fun `a menu over the camera leaves nothing behind`() {
+        val finder = Viewfinder()
+        val menu = Box(0f, 0f, 1f, 1f)
+        repeat(3) { finder.update(screen(photo), w, h) }
+        assertTrue(finder.steady)
+        finder.update(screen(menu), w, h)
+        assertFalse("not a picture to use", finder.steady)
+        repeat(60) { finder.update(screen(menu), w, h) }
+        repeat(3) { finder.update(screen(photo), w, h) }
+        assertBox(photo, finder.area)
+        finder.update(screen(photo), w, h)
+        assertTrue(finder.steady)
     }
 
     @Test fun `forgets a picture that is gone`() {
@@ -547,6 +561,41 @@ class PlaceTest {
     @Test fun `ignores a horizon far out of sight`() =
         assertEquals(Move.SHOOT, advise(pitch = 50f).instruction.move)
 
+    private fun atSunset(horizon: Float, sun: Float?, zoom: Float = 2f, known: Boolean = true, plan: Plan = scenery): Advice {
+        val coach = Coach()
+        val frame = Frame(
+            0, 0.75f, focalOverHeight(23f, 0.75f) * zoom, 0f, 0f,
+            zoom = zoom, maxZoom = 3f, sunset = Sunset(horizon, sun), zoomKnown = known,
+        )
+        return listOf(0L, 100L, 1000L).map { coach.advise(frame.copy(timeMs = it), Shot.AUTO, plan) }.last()
+    }
+
+    @Test fun `a sunset gets more sky than sand`() {
+        assertEquals(Move.AIM_UP, atSunset(0.49f, 0.35f).instruction.move)
+        assertEquals("not the sand", Move.AIM_UP, atSunset(0.36f, 0.35f).instruction.move)
+        val ready = atSunset(0.67f, 0.64f)
+        assertEquals(Move.SHOOT, ready.instruction.move)
+        assertTrue(ready.sunset && ready.skyFirst == true)
+        assertEquals("a plan from outside may differ", Move.AIM_DOWN, atSunset(0.5f, null, plan = scenery.copy(skyFirst = false)).instruction.move)
+    }
+
+    @Test fun `the sun goes to the nearest third`() {
+        assertEquals(Move.AIM_RIGHT, atSunset(0.67f, 0.95f).instruction.move)
+        assertEquals(Move.AIM_LEFT, atSunset(0.67f, 0.05f).instruction.move)
+        assertEquals(Move.AIM_LEFT, atSunset(0.67f, 0.55f).instruction.move)
+    }
+
+    @Test fun `comes closer to the sun, but only when it knows the zoom`() {
+        val far = atSunset(0.6f, 0.6f, zoom = 1f)
+        assertEquals(Instruction(Move.ZOOM_IN, 2f), far.instruction)
+        assertEquals(0.5f, far.view!!.width, 0.01f)
+        assertEquals("the horizon is on its lower third", 0.6f, far.view!!.top + far.view!!.height * 2 / 3, 0.01f)
+        assertEquals("first back into the picture", Move.AIM_RIGHT, atSunset(0.6f, 0.95f, zoom = 1f).instruction.move)
+        val unknown = atSunset(0.67f, 0.64f, zoom = 1f, known = false)
+        assertEquals(Move.SHOOT, unknown.instruction.move)
+        assertEquals("still suggested", 2f, unknown.zoom)
+    }
+
     @Test fun `turns towards the main sight`() {
         val plan = Plan(Scene.SCENERY, Shot.VIEW, sideX = 1f / 3)
         assertEquals(Move.AIM_RIGHT, advise(-14f, sightX = 0.6f, plan = plan).instruction.move)
@@ -718,5 +767,36 @@ class SampleTimingTest {
         during(0L..10_000, advice()) { 100f }
         timing.forget()
         assertEquals(1, during(10_500L..12_000, advice()) { 100f })
+    }
+}
+
+class SunsetTest {
+    private fun rgb(r: Int, g: Int, b: Int) = r shl 16 or (g shl 8) or b
+
+    private fun find(sky: Int, land: Int, sunX: Float = 0.7f) = Sunset.find { x, y ->
+        val fromSun = kotlin.math.hypot(x - sunX, y - 0.55f)
+        if (y > 0.6f) land else if (fromSun < 0.06f) rgb(255, 240, 150) else sky
+    }
+
+    @Test fun `finds a low sun over dark land`() {
+        val sunset = find(sky = rgb(230, 150, 90), land = rgb(50, 45, 40))!!
+        assertEquals(0.6f, sunset.horizonY, 0.02f)
+        assertEquals(0.7f, sunset.sunX!!, 0.04f)
+    }
+
+    @Test fun `a day at the beach or a dark room is none`() {
+        assertNull(find(sky = rgb(110, 160, 220), land = rgb(60, 60, 50)))
+        assertNull(find(sky = rgb(230, 150, 90), land = rgb(200, 170, 130)))
+        assertNull(Sunset.find { _, _ -> rgb(90, 60, 30) })
+    }
+
+    @Test fun `one odd reading changes nothing`() {
+        val finder = SunsetFinder()
+        val sunset = Sunset(0.6f, 0.5f)
+        assertNull(finder.follow(sunset, 0))
+        finder.follow(sunset, 100)
+        assertEquals(sunset, finder.follow(sunset, 200))
+        assertEquals(sunset, finder.follow(null, 300))
+        assertNull(finder.follow(null, 1500))
     }
 }

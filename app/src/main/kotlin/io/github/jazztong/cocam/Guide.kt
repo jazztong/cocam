@@ -10,6 +10,8 @@ import io.github.jazztong.cocam.coach.PersonFilter
 import io.github.jazztong.cocam.coach.Plan
 import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
+import io.github.jazztong.cocam.coach.Sunset
+import io.github.jazztong.cocam.coach.SunsetFinder
 import io.github.jazztong.cocam.coach.Tilt
 import io.github.jazztong.cocam.coach.focalOverHeight
 import kotlin.math.IEEErem
@@ -42,6 +44,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     }
 
     private val director = Director()
+    private val sunsets = SunsetFinder()
     private val filter = PersonFilter()
     private val coach = Coach()
     private var plan = Plan()
@@ -79,8 +82,10 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
         outside = Outside(plan, plan.sightX?.let { from?.direction(it) })
     }
 
+    /** @param zoomKnown false when [zoom] is only assumed */
     fun advise(
-        found: People, picture: Brightness, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
+        found: People, picture: Brightness, sunset: Sunset?, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
+        zoomKnown: Boolean = true,
     ): Advice {
         val people = found.copy(body = filter.check(found.body, found.faces, timeMs))
         people.labels?.let {
@@ -107,6 +112,8 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             maxZoom = maxZoom,
             chosenZoom = chosen?.zoom ?: zoom,
             sightX = outside?.sightDeg?.let { now?.find(it) },
+            sunset = sunsets.follow(sunset, timeMs),
+            zoomKnown = zoomKnown,
         )
         val advice = coach.advise(frame, shot, outside?.plan ?: plan, poseTurn)
         last = advice

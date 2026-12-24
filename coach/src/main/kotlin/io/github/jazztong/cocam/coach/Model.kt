@@ -44,6 +44,8 @@ data class Light(val face: Float, val scene: Float)
  * @param pitchDeg positive when the camera points above the horizon
  * @param chosenZoom the zoom the photographer had, when the app changed it since
  * @param sightX where the main sight of the place is, when known; it may be outside the frame
+ * @param sunset seen in this frame, if there is one
+ * @param zoomKnown false when the zoom is only assumed, because the camera app does not tell
  */
 data class Frame(
     val timeMs: Long,
@@ -58,6 +60,8 @@ data class Frame(
     val maxZoom: Float = 1f,
     val chosenZoom: Float = zoom,
     val sightX: Float? = null,
+    val sunset: Sunset? = null,
+    val zoomKnown: Boolean = true,
 )
 
 /**
@@ -124,6 +128,10 @@ data class Advice(
     val candid: Boolean = false,
     /** How good the picture would be now, from 1 to 10; null while there is nothing to judge. */
     val score: Int? = null,
+    /** The sun is low, so the sky counts most. */
+    val sunset: Boolean = false,
+    /** Whether the sky gets two thirds of the picture, or the land; null when the horizon is not in it. */
+    val skyFirst: Boolean? = null,
 ) {
     /** Portrait mode blurs the background, which is only welcome when the picture is about the person. */
     val mode

@@ -2,6 +2,7 @@ package io.github.jazztong.cocam
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.get
 import androidx.core.graphics.scale
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,6 +12,7 @@ import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
 import io.github.jazztong.cocam.coach.Shot
+import io.github.jazztong.cocam.coach.Sunset
 import io.github.jazztong.cocam.coach.Tilt
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -46,6 +48,8 @@ class SamplePhotosTest {
                 "group" -> advice.shot == Shot.GROUP && advice.subject != null
                 else -> true
             }
+            // Only one of them was taken at sunset.
+            if (advice.shot == Shot.VIEW && advice.sunset != ("sunset" in name)) wrong += "$name sunset=${advice.sunset}"
             if (samplePhoto(photo, advice) == null) wrong += "$name has no preview"
             val line = "$name ${advice.scene} ${advice.shot} ${advice.mode} ${advice.instruction.move} " +
                 "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
@@ -72,12 +76,13 @@ class SamplePhotosTest {
     private fun guide(photo: Bitmap): Advice {
         val guide = Guide(23f, drawsOnPicture = false)
         val picture = brightnessOf(photo)
+        val sunset = Sunset.find { x, y -> photo[(x * photo.width).toInt(), (y * photo.height).toInt()] }
         val aspect = photo.width.toFloat() / photo.height
         val executor = Executors.newSingleThreadExecutor()
         return PersonDetector(executor).use { detector ->
             (0 until 25).map {
                 val people = Tasks.await(detector.detect(InputImage.fromBitmap(photo, 0)), 60, TimeUnit.SECONDS)
-                guide.advise(people, picture, Tilt(0f, 0f), it * 150L, aspect, zoom = 1f, maxZoom = 3f)
+                guide.advise(people, picture, sunset, Tilt(0f, 0f), it * 150L, aspect, zoom = 1f, maxZoom = 3f)
             }.last()
         }
     }

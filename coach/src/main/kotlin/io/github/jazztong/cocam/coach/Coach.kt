@@ -26,6 +26,7 @@ class Coach {
     private var pending: Instruction? = null
     private var pendingSinceMs = 0L
     private var highHorizon = true
+    private var sunOnRight: Boolean? = null
 
     private val legsHidden = Latch()
     private val sitting = Latch()
@@ -36,6 +37,23 @@ class Coach {
      * @param poseTurn how often another posture was asked for
      */
     fun advise(frame: Frame, shot: Shot = Shot.AUTO, plan: Plan = Plan(), poseTurn: Int = 0): Advice {
+        return advised(frame, shot, besideTheSun(plan, frame), poseTurn)
+    }
+
+    /** Nobody should stand in front of the sun, unless a plan from outside wants that. */
+    private fun besideTheSun(plan: Plan, frame: Frame): Plan {
+        val sun = frame.sunset?.sunX
+        if (sun == null) {
+            if (frame.sunset == null) sunOnRight = null
+            return plan
+        }
+        val old = sunOnRight
+        val right = if (old == null) sun > 0.5f else if (old) sun > 0.35f else sun > 0.65f
+        sunOnRight = right
+        return if (plan.shot != null) plan else plan.copy(placement = Placement.THIRDS, sideX = if (right) 1f / 3 else 2f / 3)
+    }
+
+    private fun advised(frame: Frame, shot: Shot, plan: Plan, poseTurn: Int): Advice {
         if (shot == Shot.VIEW) return view(frame, plan)
         // People far away belong to the place, unless a shot of people was asked for.
         val near = if (shot == Shot.AUTO) frame.copy(faces = frame.faces.filter { it.box.height >= PASSER_BY }) else frame
@@ -121,7 +139,10 @@ class Coach {
         )
     }
 
-    /** The place alone: level, the horizon on a third of the picture and the main sight on another. */
+    /**
+     * The place alone: level, the horizon on a third of the picture and the main sight on another. A sunset gets more
+     * sky than land, and a closer look, because the sun is small and the land in front of it dark and empty.
+     */
     private fun view(frame: Frame, plan: Plan): Advice {
         passed.clear()
         judgeAs(Shot.VIEW)
@@ -129,28 +150,49 @@ class Coach {
         if (levelOk) passed += Check.LEVEL
         score.rate(Check.LEVEL, abs(frame.rollDeg), 1.5f, levelOk)
 
-        val horizon = horizonY(frame)
+        val sunset = frame.sunset
+        // What is seen beats what the tilt says, which is off when the zoom is not known.
+        val horizon = sunset?.horizonY ?: horizonY(frame)
         if (horizon < 0.44f) highHorizon = true else if (horizon > 0.56f) highHorizon = false
+        val skyFirst = plan.skyFirst ?: if (sunset != null) true else !highHorizon
+        val wantedZoom = 2f.takeIf { sunset != null && frame.maxZoom >= it }
+        val closer = if (wantedZoom != null && frame.zoomKnown && frame.zoom < wantedZoom * 0.9f) wantedZoom else null
+        val size = if (closer != null) (frame.zoom / closer).coerceAtLeast(0.3f) else 1f
         // Among buildings or mountains the horizon is out of sight, and then it does not matter.
-        val dy = if (horizon in -0.1f..1.1f) horizon - (if (highHorizon) 1f / 3 else 2f / 3) else 0f
-        val dx = frame.sightX?.let { it - if (plan.placement == Placement.CENTER) 0.5f else plan.sideX } ?: 0f
+        val inSight = horizon in -0.1f..1.1f
+        val top = if (inSight) horizon - size * (if (skyFirst) 2f / 3 else 1f / 3) else (1 - size) / 2
+        val sunSide = when {
+            plan.shot != null || sunset == null -> plan.sideX
+            sunOnRight == true -> 2f / 3
+            else -> 1f / 3
+        }
+        val sight = frame.sightX ?: sunset?.sunX
+        val left = sight?.let { it - size * if (plan.shot != null && plan.placement == Placement.CENTER) 0.5f else sunSide }
+            ?: ((1 - size) / 2)
+        val dx = left + size / 2 - 0.5f
+        val dy = top + size / 2 - 0.5f
         val aimOk = max(abs(dx), abs(dy)) < if (shown.move == Move.SHOOT) 0.09f else 0.06f
         if (aimOk) passed += Check.AIM
         score.rate(Check.AIM, max(abs(dx), abs(dy)), 0.06f, aimOk)
 
         val next = when {
             !levelOk -> if (frame.rollDeg > 0) Move.ROTATE_CLOCKWISE else Move.ROTATE_COUNTERCLOCKWISE
+            // Coming closer must not lose what it is about.
+            closer != null && max(abs(dx), abs(dy)) < 0.2f -> Move.ZOOM_IN
             aimOk -> Move.SHOOT
             abs(dx) >= abs(dy) -> if (dx > 0) Move.AIM_RIGHT else Move.AIM_LEFT
             else -> if (dy > 0) Move.AIM_DOWN else Move.AIM_UP
         }
         return Advice(
-            instruction = steady(Instruction(next), frame.timeMs),
+            instruction = steady(Instruction(next, if (next == Move.ZOOM_IN) closer!! else 0f), frame.timeMs),
             shot = Shot.VIEW,
             scene = plan.scene,
             passed = passed.toSet(),
             tip = plan.tip,
-            view = Box(dx, dy, 1 + dx, 1 + dy),
+            view = Box(left, top, left + size, top + size),
+            zoom = wantedZoom,
+            sunset = sunset != null,
+            skyFirst = skyFirst.takeIf { inSight },
             score = score.read(ready = next == Move.SHOOT),
         )
     }

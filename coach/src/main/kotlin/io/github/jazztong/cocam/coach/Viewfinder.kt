@@ -20,6 +20,14 @@ class Viewfinder {
     private var repeats = 0
     private var misses = 0
 
+    /** False while the screen shows something else than usual, such as a menu that was pulled over the camera. */
+    var steady = false
+        private set
+
+    /** The area before this one, and how often that shows again since. */
+    private var before: Box? = null
+    private var returns = 0
+
     /** For each pixel, for how many more screens it counts as lit. */
     private var glow = ByteArray(0)
 
@@ -38,15 +46,44 @@ class Viewfinder {
         val found = find(width, height, hidden)
         if (found == null) {
             candidate = null
+            steady = false
             if (++misses >= GONE) area = null
             return area
         }
         misses = 0
         repeats = if (candidate?.isNear(found) == true) repeats + 1 else 1
         candidate = found
-        if (area == null || repeats >= REPEATS) area = found
+        val now = area
+        if (now == null) {
+            area = found
+        } else if (!now.isNear(found) && repeats >= if (found.holds(now)) LONGER_REPEATS else REPEATS) {
+            before = now.takeIf { found.holds(it) }
+            returns = 0
+            area = found
+        } else {
+            comeBack(luma, width, height, hidden)
+        }
+        steady = area?.isNear(found) == true
         return area
     }
+
+    /** After a menu over the whole screen is gone, the bars are black at once. No need to wait for all to settle. */
+    private fun comeBack(luma: ByteArray, width: Int, height: Int, hidden: IntRange) {
+        val old = before ?: return
+        val now = area ?: return
+        val inside = (old.top * height).toInt() - 1..(old.bottom * height).toInt() + 1
+        val rows = ((now.top * height).toInt() until (now.bottom * height).toInt()).filter { it !in inside && it !in hidden }
+        val black = rows.count { y -> share(0 until width) { x -> luma[y * width + x].toInt() and 0xFF > BLACK } < LIT_ROW }
+        returns = if (rows.isNotEmpty() && black > rows.size * 0.9f) returns + 1 else 0
+        if (returns < 3) return
+        for (i in glow.indices) if (luma[i].toInt() and 0xFF <= BLACK) glow[i] = 0
+        area = old
+        candidate = null
+        before = null
+    }
+
+    private fun Box.holds(other: Box) =
+        left < other.left + 0.01f && right > other.right - 0.01f && top < other.top + 0.01f && bottom > other.bottom - 0.01f
 
     private fun Box.isNear(other: Box) =
         abs(left - other.left) < 0.01f && abs(right - other.right) < 0.01f &&
@@ -139,6 +176,8 @@ class Viewfinder {
         // Longer than the memory, so that something seen once never lasts long enough.
         const val REPEATS = 20
         const val GONE = 40
+        // Menus fill more of the screen than the picture did, so that has to last.
+        const val LONGER_REPEATS = 45
         /** Height over width: the usual ones upright, square, and the same on their side. */
         val SHAPES = listOf(16f / 9, 4f / 3, 1f, 3f / 4, 9f / 16)
     }

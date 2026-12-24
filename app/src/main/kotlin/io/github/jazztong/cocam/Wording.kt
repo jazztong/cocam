@@ -101,8 +101,10 @@ fun Resources.detail(advice: Advice): String? {
     }
     if (advice.shot == Shot.VIEW) {
         return when (advice.instruction.move) {
-            Move.AIM_UP, Move.AIM_DOWN -> getString(R.string.why_horizon)
-            else -> advice.tip
+            Move.AIM_UP -> getString(R.string.why_sky)
+            Move.AIM_DOWN -> getString(R.string.why_land)
+            Move.ZOOM_IN -> getString(R.string.why_sun_zoom)
+            else -> advice.tip ?: if (advice.sunset) getString(if (advice.ready) R.string.tip_sun else R.string.why_sun) else null
         }
     }
     val id = when (advice.instruction.move) {

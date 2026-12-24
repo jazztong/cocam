@@ -83,6 +83,15 @@ class CameraControl : AccessibilityService() {
         return Look(controls, nodes)
     }
 
+    /** Whether the phone's own quick settings or notifications were pulled over the camera. */
+    fun isCovered(): Boolean {
+        val screen = windows.maxOfOrNull { window -> Rect().also(window::getBoundsInScreen).height() } ?: return false
+        return windows.any {
+            val at = Rect().also(it::getBoundsInScreen)
+            it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused && at.height() > screen / 2
+        }
+    }
+
     /** The apps on the screen. */
     fun windowNames() = windows.joinToString("\n") { "${it.type}: ${it.root?.packageName}" }
 

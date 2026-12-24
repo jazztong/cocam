@@ -51,6 +51,7 @@ enum class Scene(
  * @param postures best first
  * @param natural when the person looks best as they are, without a pose
  * @param tip a direction in words, when someone wiser than this file had one
+ * @param skyFirst whether the sky or the land deserves two thirds of a picture of the place, null when unknown
  * @param sightX where the main sight was in the picture that the plan is based on
  */
 data class Plan(
@@ -62,6 +63,7 @@ data class Plan(
     val tip: String? = null,
     val sightX: Float? = null,
     val natural: Boolean = false,
+    val skyFirst: Boolean? = null,
 )
 
 /** Decides on a [Plan] from what the place looks like. Remembers, so the plan does not jump around. */

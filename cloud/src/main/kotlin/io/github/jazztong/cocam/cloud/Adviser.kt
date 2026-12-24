@@ -104,8 +104,14 @@ class Adviser(private val http: Http, private val account: Account) {
              "sight": for VIEW, how far from the left the main sight is in this picture, from 0 to 1,
              "poses": two or three of ${Posture.entries.map { it.name }}, best first,
                  or [] when the person is busy, sitting or candid and looks best left alone,
-             "tip": the single most useful direction for this exact place, in simple English, under 90 characters}
+             "horizon": "low" to give the sky two thirds of the picture, "high" to give the land two thirds, or null without a horizon,
+             "tip": the single most useful direction for this exact place, in simple English, under 60 characters}
             Base the choice on the light, the background, leading lines and clutter that you see.
+            Give most of the picture to its best part. A colourful sky or a sunset is that part, so the horizon goes low; a blank
+            sky is not. Empty sand, grass or road is never it, so leave it out or have the photographer walk past it.
+            At sunset the sun is the main sight, small unless one zooms in to 2x or 3x, and best with its reflection, and with a
+            person as a silhouette beside it, not in front of it. Children look best from their own height.
+            The tip is something to do now, such as where to walk, crouch, wait or zoom, and names what you see. No praise.
         """.trimIndent()
 
         /** Takes only known values from the answer, so a strange one cannot do more than fall back. */
@@ -130,6 +136,11 @@ class Adviser(private val http: Http, private val account: Account) {
                 sideX = if (stand == "right") 2f / 3 else 1f / 3,
                 postures = postures.ifEmpty { scene.postures },
                 sightX = json.optDouble("sight").toFloat().takeIf { it in 0f..1f && shot == Shot.VIEW },
+                skyFirst = when (json.optString("horizon")) {
+                    "low" -> true
+                    "high" -> false
+                    else -> null
+                },
                 tip = json.optString("tip").replace(Regex("\\s+"), " ").trim().take(120).ifEmpty { null },
             )
         }

@@ -71,8 +71,6 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var thumbShows by mutableStateOf<Sample?>(null)
     private var thumbWanted by mutableStateOf(true)
 
-    /** What ChatGPT made. It stays until it is hidden or asked for again, because it takes a while and costs usage. */
-    private var made: Sample? = null
     private val timing = SampleTiming()
     private var taking = false
     private var screenHeight = 0
@@ -148,6 +146,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun operate(operator: Operator) {
         if (reader?.paused != false) return
         val control = CameraControl.running ?: return
+        val covered = control.isCovered()
+        reader?.hidden = covered
+        if (covered) return
         val look = control.look()
         if (look == null) {
             report = control.windowNames()
@@ -175,6 +176,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             panel.zoom?.let {
                 zoom = it
                 reader?.zoom = it
+                reader?.zoomKnown = true
             }
         }
     }
@@ -192,7 +194,11 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         listOfNotNull(guide, card, sample, thumb).forEach(windows::removeView)
         thumb = null
         thumbShows = null
-        made = null
+        // One that is still being made shows up when the guide runs again.
+        if (!ChatGpt.get(this).pictures.drawing) {
+            made = null
+            ChatGpt.get(this).pictures.forget()
+        }
         timing.forget()
         taking = false
         guide = null
@@ -245,6 +251,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 onZoom = {
                     zoom = it
                     reader?.zoom = it
+                    reader?.zoomKnown = true
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
                 settings = cameraSettings(),
@@ -300,7 +307,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun refreshThumb() {
         val reader = reader ?: return
         main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
-        if (!thumbWanted || taking || sample != null) return
+        if (!thumbWanted && made == null || taking || sample != null) return
         val now = seen
         if (now == null) {
             dropThumb()
@@ -308,9 +315,11 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             return
         }
         made?.let {
-            if (thumb == null) showThumb(it, now.area, reader)
+            thumbWanted = true
+            if (thumbShows !== it) showThumb(it, now.area, reader)
             return
         }
+        if (!reader.clear) return
         val look = reader.look() ?: return
         if (timing.due(now.advice, look, SystemClock.elapsedRealtime(), listOf(now.area, now.turn))) takeSample(reader)
     }
@@ -332,17 +341,18 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     /** Has ChatGPT make a picture of what the scene could become. */
     private fun drawPicture() {
         val reader = reader ?: return
-        if (taking || sample != null) {
+        if (!ChatGpt.get(this).pictures.drawing) return
+        if (taking || sample != null || !reader.clear) {
             main.postDelayed(::drawPicture, SAMPLE, TICK_MS)
             return
         }
         takeClean(reader) { from, picture ->
             taking = false
-            if (from == null) return@takeClean
+            if (from == null) {
+                main.postDelayed(::drawPicture, SAMPLE, TICK_MS)
+                return@takeClean
+            }
             ChatGpt.get(this).pictures.draw(picture, wishFor(from.advice)) {
-                if (this.reader !== reader) return@draw
-                thumbWanted = true
-                dropThumb()
                 made = Sample(it, from.advice, from.turn, byChatGpt = true)
             }
         }
@@ -362,7 +372,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 main.postDelayed(::whenClean, SAMPLE, 50)
                 return
             }
-            val from = seen
+            val from = seen.takeIf { reader.clear }
             val picture = reader.picture()
             hidden.forEach { it.visibility = View.VISIBLE }
             use(from, picture)
@@ -468,6 +478,12 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     companion object {
+        /**
+         * What ChatGPT made. It stays until it is hidden or asked for again, because it takes a while and costs usage.
+         * It is not lost when the guide is started again meanwhile.
+         */
+        private var made: Sample? = null
+
         private const val ACTION_STOP = "stop"
         private const val EXTRA_RESULT = "result"
         private const val EXTRA_CONSENT = "consent"

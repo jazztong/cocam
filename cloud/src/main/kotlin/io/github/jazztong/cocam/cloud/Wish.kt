@@ -7,7 +7,11 @@ import io.github.jazztong.cocam.coach.Shot
 fun wishFor(plan: Advice): String {
     val advice = plan.withPerson ?: plan
     val framing = when (advice.shot) {
-        Shot.VIEW -> "The place itself, level, with the horizon on a third of the picture and a clear main sight."
+        Shot.VIEW -> "The place itself, level, with a clear main sight." + when (advice.skyFirst) {
+            true -> " The horizon is on the lower third, so the sky gets two thirds."
+            false -> " The horizon is on the upper third, so the land gets two thirds."
+            null -> ""
+        } + if (advice.sunset) " Zoomed in to 2x, with the sun on the left or right third and its light on the water." else ""
         Shot.SCENIC -> "One whole person, small in the picture, with the view around them."
         Shot.FULL_BODY -> "One person from head to feet, with a little room above and below."
         Shot.UPPER_BODY -> "One person from head to waist, with the place around them."

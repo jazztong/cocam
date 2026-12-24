@@ -30,11 +30,13 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Brightness
+import io.github.jazztong.cocam.coach.Sunset
 import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /** Runs the camera and keeps the coach's latest advice as Compose state. */
 class CameraSession(private val context: Context) {
@@ -223,6 +225,7 @@ class CameraSession(private val context: Context) {
         val brightness = Brightness.fromLuma(
             luma.buffer, proxy.width, proxy.height, luma.rowStride, luma.pixelStride, rotation,
         )
+        val sunset = Sunset.find { x, y -> colorOf(proxy, x, y, rotation) }
         val time = proxy.imageInfo.timestamp / 1_000_000
         val ratio = zoom
 
@@ -236,7 +239,7 @@ class CameraSession(private val context: Context) {
             }
             if (!task.isSuccessful) return@addOnCompleteListener
             val next = guide.advise(
-                task.result, brightness, held, time, shape, ratio, zoomRange.endInclusive,
+                task.result, brightness, sunset, held, time, shape, ratio, zoomRange.endInclusive,
             )
             main.execute {
                 advice = next
@@ -244,6 +247,24 @@ class CameraSession(private val context: Context) {
                 rollDeg = held.rollDeg
             }
         }
+    }
+
+    /** The color at a place in the upright picture, from the camera's brightness and color planes. */
+    private fun colorOf(proxy: ImageProxy, x: Float, y: Float, rotation: Int): Int {
+        val (atX, atY) = when (rotation) {
+            90 -> y to 1 - x
+            180 -> 1 - x to 1 - y
+            270 -> 1 - y to x
+            else -> x to y
+        }
+        fun read(plane: Int, width: Int, height: Int) = proxy.planes[plane].run {
+            buffer.get((atY * height).toInt() * rowStride + (atX * width).toInt() * pixelStride).toInt() and 0xFF
+        }
+        val luma = read(0, proxy.width, proxy.height)
+        val u = read(1, proxy.width / 2, proxy.height / 2) - 128
+        val v = read(2, proxy.width / 2, proxy.height / 2) - 128
+        fun channel(value: Float) = value.roundToInt().coerceIn(0, 255)
+        return channel(luma + 1.402f * v) shl 16 or (channel(luma - 0.344f * u - 0.714f * v) shl 8) or channel(luma + 1.772f * u)
     }
 
     private companion object {
