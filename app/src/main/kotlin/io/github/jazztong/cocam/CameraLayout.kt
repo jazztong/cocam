@@ -1,5 +1,9 @@
 package io.github.jazztong.cocam
 
+import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,7 +69,9 @@ data class CameraState(
     val voice: Boolean = false,
     val autoShutter: Boolean = false,
     val failed: Boolean = false,
-    val hasPhoto: Boolean = false,
+    val thumbnail: Bitmap? = null,
+    val saving: Boolean = false,
+    val notice: String? = null,
 )
 
 class CameraActions(
@@ -122,6 +130,18 @@ private fun Picture(state: CameraState, actions: CameraActions, preview: @Compos
     ) {
         preview()
         GuideOverlay(state.advice, state.rollDeg, Modifier.fillMaxSize())
+        // The picture blinks, as a sign that the shutter was pressed.
+        val blink by animateFloatAsState(if (state.saving) 0.6f else 0f, tween(120), label = "blink")
+        if (blink > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = blink)))
+        state.notice?.let {
+            Text(
+                it,
+                Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                    .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                fontSize = 15.sp, textAlign = TextAlign.Center,
+            )
+        }
         if (state.failed) {
             Text(
                 stringResource(R.string.camera_failed),
@@ -232,13 +252,15 @@ private fun Shutter(state: CameraState, actions: CameraActions) {
         Arrangement.SpaceEvenly,
         Alignment.CenterVertically,
     ) {
-        if (state.hasPhoto) {
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Panel)
-                    .clickable(role = Role.Button, onClick = actions.onOpenPhoto)
-                    .semantics { contentDescription = openPhoto },
-                Alignment.Center,
-            ) { PhotoIcon(Modifier.size(26.dp)) }
+        val thumbnail = state.thumbnail
+        if (thumbnail != null) {
+            Image(
+                thumbnail.asImageBitmap(),
+                openPhoto,
+                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClick = actions.onOpenPhoto),
+                contentScale = ContentScale.Crop,
+            )
         } else {
             Spacer(Modifier.size(48.dp))
         }

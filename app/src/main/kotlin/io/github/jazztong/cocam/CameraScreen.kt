@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.widget.Toast
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -70,9 +69,7 @@ fun CameraScreen() {
 
     val shoot = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        session.takePhoto(onError = {
-            Toast.makeText(context, R.string.save_failed, Toast.LENGTH_SHORT).show()
-        })
+        session.takePhoto(previewView.bitmap)
     }
 
     val advice = session.advice
@@ -85,6 +82,12 @@ fun CameraScreen() {
             // Long enough for everyone to settle; moving away cancels it.
             delay(800)
             shoot()
+        }
+    }
+    LaunchedEffect(session.notice, session.saving) {
+        if (session.notice != null && !session.saving) {
+            delay(5000)
+            session.clearNotice()
         }
     }
     LaunchedEffect(move, voiceOn) {
@@ -111,7 +114,9 @@ fun CameraScreen() {
             voice = voiceOn,
             autoShutter = autoShutter,
             failed = session.failed,
-            hasPhoto = session.lastPhoto != null,
+            thumbnail = session.thumbnail,
+            saving = session.saving,
+            notice = session.notice,
         ),
         actions = CameraActions(
             onShot = {

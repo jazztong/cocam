@@ -1,10 +1,11 @@
 package io.github.jazztong.cocam
 
-import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
-import android.provider.MediaStore
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -38,6 +39,7 @@ import io.github.jazztong.cocam.coach.Light
 import io.github.jazztong.cocam.coach.Placement
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.focalOverHeight
+import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -62,10 +64,20 @@ class CameraSession(private val context: Context) {
         private set
     var lastPhoto by mutableStateOf<Uri?>(null)
         private set
+    var thumbnail by mutableStateOf<Bitmap?>(null)
+        private set
+    var saving by mutableStateOf(false)
+        private set
+
+    /** What happened to the last photo, in words. */
+    var notice by mutableStateOf<String?>(null)
+        private set
 
     @Volatile var shot = Shot.AUTO
     @Volatile var placement = Placement.CENTER
 
+    private val store = PhotoStore(context)
+    private val handler = Handler(Looper.getMainLooper())
     private val main = ContextCompat.getMainExecutor(context)
 
     // Never shut down: a detection still finishing after close() would crash on a stopped executor.
@@ -82,7 +94,7 @@ class CameraSession(private val context: Context) {
     private val preview = Preview.Builder().setResolutionSelector(sameShape).build()
     private val capture = ImageCapture.Builder()
         .setResolutionSelector(sameShape)
-        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
         .build()
     private val analysis = ImageAnalysis.Builder().setResolutionSelector(sameShape).build()
 
@@ -135,25 +147,67 @@ class CameraSession(private val context: Context) {
         camera?.cameraControl?.setZoomRatio(ratio.coerceIn(zoomRange))
     }
 
-    fun takePhoto(onError: () -> Unit) {
-        val details = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "CoCam_${System.currentTimeMillis()}.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/CoCam")
-        }
-        val output = ImageCapture.OutputFileOptions.Builder(
-            context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, details,
-        ).build()
-        capture.takePicture(output, main, object : ImageCapture.OnImageSavedCallback {
-            override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                lastPhoto = result.savedUri
-            }
+    /**
+     * @param copy what is on screen now. It is saved instead when the camera fails to deliver a photo,
+     * which some phones do to apps other than their own.
+     */
+    fun takePhoto(copy: Bitmap?) {
+        if (saving) return
+        saving = true
+        notice = context.getString(R.string.saving)
+        var settled = false
 
-            override fun onError(e: ImageCaptureException) {
-                Log.e(TAG, "Photo not saved", e)
-                onError()
+        fun useCopy(reason: String) {
+            if (settled) return
+            settled = true
+            Log.w(TAG, "Camera gave no photo: $reason")
+            worker.execute {
+                try {
+                    val uri = store.save(copy ?: throw IOException("no preview"))
+                    saved(uri, context.getString(R.string.saved_copy, reason))
+                } catch (e: Exception) {
+                    Log.e(TAG, "Copy not saved", e)
+                    main.execute {
+                        saving = false
+                        notice = context.getString(R.string.save_failed, "$reason, ${e.message}")
+                    }
+                }
             }
-        })
+        }
+
+        val output = ImageCapture.OutputFileOptions.Builder(store.resolver, store.album, store.details()).build()
+        try {
+            capture.takePicture(output, main, object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                    // Even after a copy was saved, a late photo is the better one to show.
+                    settled = true
+                    val uri = result.savedUri
+                    worker.execute { saved(uri, context.getString(R.string.saved)) }
+                }
+
+                override fun onError(e: ImageCaptureException) {
+                    Log.e(TAG, "Capture failed", e)
+                    useCopy("error ${e.imageCaptureError}: ${e.cause?.message ?: e.message}")
+                }
+            })
+        } catch (e: IllegalStateException) {
+            useCopy(e.message ?: "camera not ready")
+        }
+        handler.postDelayed({ useCopy("no answer") }, CAPTURE_TIMEOUT_MS)
+    }
+
+    private fun saved(uri: Uri?, message: String) {
+        val small = uri?.let(store::thumbnail)
+        main.execute {
+            lastPhoto = uri
+            thumbnail = small
+            saving = false
+            notice = message
+        }
+    }
+
+    fun clearNotice() {
+        notice = null
     }
 
     fun close() {
@@ -227,6 +281,7 @@ class CameraSession(private val context: Context) {
 
     private companion object {
         const val TAG = "CoCam"
+        const val CAPTURE_TIMEOUT_MS = 6_000L
         const val DEFAULT_LENS_MM = 23f
         const val FULL_FRAME_DIAGONAL_MM = 43.27f
         val DIRECT = Executor { it.run() }

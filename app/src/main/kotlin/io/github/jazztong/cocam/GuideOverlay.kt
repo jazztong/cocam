@@ -192,17 +192,3 @@ fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier) {
         }
     }
 }
-
-@Composable
-fun PhotoIcon(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val s = size.minDimension
-        val stroke = Stroke(s * 0.08f, join = StrokeJoin.Round)
-        drawRoundRect(Color.White, Offset(s * 0.05f, s * 0.12f), Size(s * 0.9f, s * 0.76f), CornerRadius(s * 0.12f), stroke)
-        drawPath(
-            Path().apply { moveTo(s * 0.1f, s * 0.8f); lineTo(s * 0.4f, s * 0.45f); lineTo(s * 0.8f, s * 0.86f) },
-            Color.White, style = stroke,
-        )
-        drawCircle(Color.White, s * 0.07f, Offset(s * 0.7f, s * 0.35f))
-    }
-}

@@ -1,7 +1,11 @@
 package io.github.jazztong.cocam
 
 import android.Manifest
+import android.content.ContentUris
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +21,9 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.jazztong.cocam.coach.Shot
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,9 +50,35 @@ class ScreenTest {
             // The emulated camera needs a moment before it can take a picture.
             Thread.sleep(5_000)
             save("camera")
-            device.findObject(By.desc("Take photo")).click()
-            assertNotNull("photo saved", device.wait(Until.findObject(By.desc("Open last photo")), 30_000))
+            val before = savedPhotos()
+            repeat(3) { round ->
+                device.findObject(By.desc("Take photo")).click()
+                assertNotNull("photo $round", device.wait(Until.findObject(By.text("Photo saved")), 30_000))
+                save("saved")
+                assertTrue("notice clears", device.wait(Until.gone(By.text("Photo saved")), 10_000))
+            }
+            assertNotNull(device.findObject(By.desc("Open last photo")))
+            val photos = savedPhotos() - before.toSet()
+            assertEquals(3, photos.size)
+            photos.forEach(::assertOpens)
         }
+    }
+
+    @Test
+    fun savesACopyWhenTheCameraDoesNot() = assertOpens(PhotoStore(context).save(testPhoto()))
+
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun savedPhotos(): List<Uri> {
+        val album = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return context.contentResolver.query(album, arrayOf(MediaStore.Images.Media._ID), null, null, null)!!.use {
+            buildList { while (it.moveToNext()) add(ContentUris.withAppendedId(album, it.getLong(0))) }
+        }
+    }
+
+    private fun assertOpens(uri: Uri) {
+        val photo = context.contentResolver.openInputStream(uri).use(BitmapFactory::decodeStream)
+        assertTrue("$uri is ${photo?.width}x${photo?.height}", photo != null && photo.width >= 480)
     }
 
     /** Honor Magic V5, folded and unfolded. */

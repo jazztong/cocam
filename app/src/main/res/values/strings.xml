@@ -6,7 +6,10 @@
     <string name="permission_button">Allow camera</string>
     <string name="permission_settings">Open settings</string>
     <string name="camera_failed">The camera could not start. Close other camera apps and reopen Co Cam.</string>
-    <string name="save_failed">The photo could not be saved.</string>
+    <string name="saving">Saving, hold still</string>
+    <string name="saved">Photo saved</string>
+    <string name="saved_copy">Saved a smaller copy. The camera did not deliver the full photo (%1$s).</string>
+    <string name="save_failed">Not saved (%1$s)</string>
 
     <string name="find_person">Point the camera at the person</string>
     <string name="zoom_in">Zoom in to %1$s×</string>
