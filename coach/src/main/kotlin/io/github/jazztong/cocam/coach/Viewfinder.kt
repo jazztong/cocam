@@ -38,9 +38,9 @@ class Viewfinder {
 
         // Rows first, then the columns of those rows, then rows again now that side bars are excluded.
         var columns = 0 until width
-        var rows = longestLit(height) { y -> share(columns) { x -> lit(x, y) } } ?: return null
-        columns = longestLit(width) { x -> share(rows) { y -> lit(x, y) } } ?: return null
-        rows = longestLit(height) { y -> share(columns) { x -> lit(x, y) } } ?: return null
+        var rows = longestLit(height, LIT_ROW) { y -> share(columns) { x -> lit(x, y) } } ?: return null
+        columns = longestLit(width, LIT_COLUMN) { x -> share(rows) { y -> lit(x, y) } } ?: return null
+        rows = longestLit(height, LIT_ROW) { y -> share(columns) { x -> lit(x, y) } } ?: return null
 
         val w = columns.last - columns.first + 1
         val h = rows.last - rows.first + 1
@@ -64,12 +64,12 @@ class Viewfinder {
     }
 
     /** The longest run of lines that are part of the picture, ignoring gaps from dark details. */
-    private inline fun longestLit(size: Int, share: (Int) -> Float): IntRange? {
+    private inline fun longestLit(size: Int, threshold: Float, share: (Int) -> Float): IntRange? {
         var best: IntRange? = null
         var start = -1
         var last = -1
         for (i in 0 until size) {
-            if (share(i) < LIT_SHARE) continue
+            if (share(i) < threshold) continue
             if (start < 0 || i - last > size * MAX_GAP) start = i
             last = i
             if (best == null || last - start > best.last - best.first) best = start..last
@@ -81,7 +81,9 @@ class Viewfinder {
         const val BLACK = 10
         const val SAMPLE = 3
         // Buttons and labels on a black bar light up less of a line than this.
-        const val LIT_SHARE = 0.55f
+        const val LIT_ROW = 0.55f
+        // Lower, because someone dressed in black can fill most of the height of the picture.
+        const val LIT_COLUMN = 0.25f
         const val MAX_GAP = 0.01f
         const val REPEATS = 4
         val SHAPES = listOf(1f, 4f / 3, 16f / 9)
