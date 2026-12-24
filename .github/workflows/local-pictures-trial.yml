@@ -24,14 +24,14 @@ jobs:
           python-version: "3.12"
       - run: |
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers==4.57.3 accelerate pillow "git+https://github.com/huggingface/diffusers.git"
+          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.43.0
           pip freeze | grep -i -E 'torch|diffusers|transformers'
           python -c "import diffusers; diffusers.DreamLiteMobilePipeline"
       - run: python trial/pictures.py
       - name: Publish pictures
         if: always()
         run: |
-          cd trial/out
+          mkdir -p trial/out && cd trial/out
           git init -q -b results
           git add .
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"

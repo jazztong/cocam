@@ -87,11 +87,11 @@ for name in ("text_encoder", "unet"):
         lambda *_, n=name: spent.__setitem__(n, spent.get(n, 0) + time.time() - spent[n + "_start"]))
 
 
-def run(label):
+def run(label, size=1024):
     for name, _, wish in SHOTS:
         spent.clear()
         start = time.time()
-        picture = pipe(prompt=wish, image=photos[name], num_inference_steps=4,
+        picture = pipe(prompt=wish, image=photos[name].resize((size, size), Image.LANCZOS), num_inference_steps=4,
                        generator=torch.Generator().manual_seed(42)).images[0]
         picture.save(out / f"{name}_{label}.jpg", quality=88)
         note(f"{label} {name}: {time.time() - start:.0f}s, reading {spent.get('text_encoder', 0):.1f}s, "
@@ -103,3 +103,11 @@ note(f"text encoder at 4 bits: {shrink(pipe.text_encoder.model.language_model, 4
      f"its eyes at 8 bits: {shrink(pipe.text_encoder.model.visual, 8):.0f} MB")
 note(f"unet at 8 bits: {shrink(pipe.unet, 8):.0f} MB")
 run("2_small")
+run("3_small_512", 512)
+
+# The reader is most of the download. With a blank picture its answer only depends on the wish, so it could be prepared
+# once and left off the phone.
+read = pipe.encode_prompt
+blank = Image.new("RGB", (512, 512), (128, 128, 128))
+pipe.encode_prompt = lambda *args, **kwargs: read(*args, **{**kwargs, "image": blank})
+run("4_no_reader")
