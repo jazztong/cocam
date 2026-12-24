@@ -212,7 +212,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         private const val STEPS = 4
 
         /** The AI chip wants one fixed length, so shorter wishes are filled up and the rest is masked. */
-        private const val WORDS = 320
+        private const val WORDS = 64
         private const val WORD_SIZE = 2048
 
         /** How much noise is left before every step, from the original's schedule for this size. */
