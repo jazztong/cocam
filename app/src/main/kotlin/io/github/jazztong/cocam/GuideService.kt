@@ -48,6 +48,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var reader: ScreenReader? = null
     private var guide: View? = null
     private var card: View? = null
+    private var screenHeight = 0
 
     private var seen by mutableStateOf<ScreenAdvice?>(null)
     private var shot by mutableStateOf(Shot.AUTO)
@@ -122,6 +123,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         // The newer replacement needs a visual context, which a service lacks on older versions.
         @Suppress("DEPRECATION")
         display.getRealMetrics(size)
+        screenHeight = size.heightPixels
         reader?.displayRotation = display.rotation
         reader?.watch(size.widthPixels, size.heightPixels, size.densityDpi)
     }
@@ -138,11 +140,12 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         guide = compose { ScreenGuide(seen) }.also { windows.addView(it, guideParams) }
 
         val cardParams = params(WindowManager.LayoutParams.MATCH_PARENT, 0).apply {
-            y = (40 * resources.displayMetrics.density).roundToInt()
+            y = (CARD_TOP_DP * resources.displayMetrics.density).roundToInt()
         }
         card = compose {
             GuideCard(
                 advice = seen?.advice,
+                turn = seen?.turn ?: 0,
                 shot = shot,
                 zoom = zoom,
                 onShot = {
@@ -155,15 +158,25 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
                 chatGpt = ChatGpt.get(this),
-                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture, it.guide) } },
+                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture(), it.guide) } },
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
                     cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
                     card?.let { windows.updateViewLayout(it, cardParams) }
+                    cover(cardParams.y)
                 },
                 onClose = ::stopSelf,
             )
-        }.also { windows.addView(it, cardParams) }
+        }.also {
+            it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cover(cardParams.y) }
+            windows.addView(it, cardParams)
+        }
+    }
+
+    /** Tells the reader which rows of the screen the card hides. */
+    private fun cover(top: Int) {
+        val height = card?.height ?: return
+        if (screenHeight > 0) reader?.covered = top.toFloat() / screenHeight..(top + height).toFloat() / screenHeight
     }
 
     private fun params(width: Int, flags: Int) = WindowManager.LayoutParams(
@@ -207,6 +220,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private const val EXTRA_CONSENT = "consent"
         private const val CHANNEL = "guide"
         private const val NOTIFICATION_ID = 1
+
+        /** Leaves the card inside the black bar that most camera apps have above their picture. */
+        private const val CARD_TOP_DP = 34
 
         /** @param consent what Android returned when the user agreed to share the screen */
         fun start(context: Context, result: Int, consent: Intent) {

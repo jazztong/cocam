@@ -5,14 +5,17 @@ import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -27,6 +30,7 @@ import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import io.github.jazztong.cocam.coach.Box as CoachBox
 import io.github.jazztong.cocam.coach.Plan
 import io.github.jazztong.cocam.coach.PoseMatch
 import io.github.jazztong.cocam.coach.Posture
@@ -115,6 +119,39 @@ class ScreenTest {
             device.wait(Until.findObject(By.text("Connect ChatGPT")), 20_000).click()
             assertNotNull(device.wait(Until.findObject(By.text("Continue with ChatGPT")), 10_000))
             saveScreenshot("chatgpt")
+        }
+    }
+
+    /** A camera app that does not turn, held sideways with the top of the phone to the left or to the right. */
+    @Test
+    fun guidesSideways() {
+        for (turn in listOf(90, 270)) {
+            val upright = testPhoto()
+            val lying = Bitmap.createBitmap(
+                upright, 0, 0, upright.width, upright.height, Matrix().apply { postRotate(-turn.toFloat()) }, true,
+            )
+            val people = detectPeople(lying, turn)
+            assertTrue("sees them", people.faces.isNotEmpty() && people.body != null)
+            val advice = coachPhoto(people, upright.width.toFloat() / upright.height, Shot.HALF_BODY)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity {
+                    it.setContent {
+                        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+                            val height = maxWidth * lying.height / lying.width
+                            Image(
+                                lying.asImageBitmap(), null,
+                                Modifier.offset(y = 116.dp).size(maxWidth, height), contentScale = ContentScale.FillBounds,
+                            )
+                            ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
+                            Box(Modifier.offset(y = 34.dp)) {
+                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, ChatGpt.get(context), {}, {}, {})
+                            }
+                        }
+                    }
+                }
+                Thread.sleep(1_500)
+                saveScreenshot("sideways_$turn")
+            }
         }
     }
 

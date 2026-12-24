@@ -6,6 +6,7 @@ import io.github.jazztong.cocam.coach.Coach
 import io.github.jazztong.cocam.coach.Director
 import io.github.jazztong.cocam.coach.Frame
 import io.github.jazztong.cocam.coach.Light
+import io.github.jazztong.cocam.coach.PersonFilter
 import io.github.jazztong.cocam.coach.Plan
 import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
@@ -25,6 +26,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     @Volatile var poseTurn = 0
 
     private val director = Director()
+    private val filter = PersonFilter()
     private val coach = Coach()
     private var plan = Plan()
     private var last: Advice? = null
@@ -43,8 +45,9 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     }
 
     fun advise(
-        people: People, picture: Brightness, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
+        found: People, picture: Brightness, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
     ): Advice {
+        val people = found.copy(body = filter.check(found.body, found.faces, timeMs))
         people.labels?.let {
             val visible = people.body != null || people.faces.isNotEmpty()
             plan = director.plan(it, picture, visible, if (drawsOnPicture) last?.target else null)

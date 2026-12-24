@@ -1,6 +1,7 @@
 package io.github.jazztong.cocam
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -19,20 +20,33 @@ import java.util.concurrent.Executor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** @param area where the camera app shows its picture, as fractions of the screen */
-data class ScreenAdvice(val advice: Advice, val rollDeg: Float, val area: Box)
+/**
+ * @param area where the camera app shows its picture, as fractions of the screen
+ * @param turn how far to turn that picture clockwise to see it upright, in degrees
+ */
+data class ScreenAdvice(val advice: Advice, val rollDeg: Float, val area: Box, val turn: Int = 0)
 
 /** Watches another camera app through a small live copy of the screen. */
 class ScreenReader(
     private val projection: MediaProjection,
     private val tilt: TiltSensor,
     lensMm: Float,
-    /** Called on a background thread. */
-    private val onAdvice: (ScreenAdvice) -> Unit,
+    /** Called on a background thread, with null when no camera picture is on the screen. */
+    private val onAdvice: (ScreenAdvice?) -> Unit,
 ) {
-    /** What the camera app showed last. */
-    @Volatile var picture: Bitmap? = null
-        private set
+    /** The rows of the screen that the guide's card hides, as fractions. */
+    @Volatile var covered: ClosedFloatingPointRange<Float>? = null
+
+    private class Seen(val picture: Bitmap, val turn: Int)
+
+    @Volatile private var lastSeen: Seen? = null
+
+    /** What the camera app showed last, upright. */
+    fun picture(): Bitmap? = lastSeen?.run {
+        val matrix = Matrix().apply { postRotate(turn.toFloat()) }
+        Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
+    }
+
     val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
     @Volatile var displayRotation = 0
@@ -48,6 +62,7 @@ class ScreenReader(
     private var detecting = false
     private var closed = false
     private var lastMs = 0L
+    private var held = 0
 
     /** Call again whenever the screen changes size, as when the phone is unfolded or turned. */
     fun watch(screenWidth: Int, screenHeight: Int, dpi: Int) = handler.post {
@@ -103,31 +118,40 @@ class ScreenReader(
         val height = image.height
         val plane = image.planes[0]
         val luma = greenOf(plane.buffer, width, height, plane.rowStride, plane.pixelStride)
-        val area = viewfinder.update(luma, width, height) ?: return
+        val area = viewfinder.update(luma, width, height, covered)
+        if (area == null) {
+            lastSeen = null
+            onAdvice(null)
+            return
+        }
+        // Most camera apps never turn their screen, so held sideways their picture lies on its side.
+        held = tilt.quarterTurns(held)
+        val turn = (displayRotation - held).mod(4) * 90
 
         val left = (area.left * width).roundToInt()
         val top = (area.top * height).roundToInt()
         val w = (area.width * width).roundToInt().coerceAtMost(width - left)
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
-        this.picture = picture
+        lastSeen = Seen(picture, turn)
         val brightness = Brightness.fromLuma(
-            ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, 0,
+            ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
         )
-        val held = tilt.read(displayRotation)
+        val tilted = tilt.read(held)
+        val aspect = if (turn % 180 == 0) w.toFloat() / h else h.toFloat() / w
         val ratio = zoom
         val time = lastMs
 
         detecting = true
-        detector.detect(InputImage.fromBitmap(picture, 0)).addOnCompleteListener({ it.run() }) { task ->
+        detector.detect(InputImage.fromBitmap(picture, turn)).addOnCompleteListener({ it.run() }) { task ->
             detecting = false
             if (closed) {
                 finish()
                 return@addOnCompleteListener
             }
             if (!task.isSuccessful) return@addOnCompleteListener
-            val advice = guide.advise(task.result, brightness, held, time, w.toFloat() / h, ratio, MAX_ZOOM)
-            onAdvice(ScreenAdvice(advice, held.rollDeg, area))
+            val advice = guide.advise(task.result, brightness, tilted, time, aspect, ratio, MAX_ZOOM)
+            onAdvice(ScreenAdvice(advice, tilted.rollDeg, area, turn))
         }
     }
 

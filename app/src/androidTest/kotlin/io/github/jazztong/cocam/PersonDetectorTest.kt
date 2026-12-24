@@ -26,10 +26,10 @@ import java.util.concurrent.TimeUnit
 fun testPhoto(): Bitmap =
     InstrumentationRegistry.getInstrumentation().context.assets.open("astronaut.jpg").use(BitmapFactory::decodeStream)
 
-fun detectPeople(photo: Bitmap): People {
+fun detectPeople(photo: Bitmap, turn: Int = 0): People {
     val executor = Executors.newSingleThreadExecutor()
     return PersonDetector(executor).use {
-        Tasks.await(it.detect(InputImage.fromBitmap(photo, 0)), 60, TimeUnit.SECONDS)
+        Tasks.await(it.detect(InputImage.fromBitmap(photo, turn)), 60, TimeUnit.SECONDS)
     }
 }
 

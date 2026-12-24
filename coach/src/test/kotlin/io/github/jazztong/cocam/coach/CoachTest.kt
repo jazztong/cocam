@@ -225,12 +225,21 @@ class CoachTest {
 
 class TiltTest {
     @Test fun `upright phone is level in every display rotation`() {
-        listOf(Triple(0f, 9.8f, 0), Triple(-9.8f, 0f, 1), Triple(0f, -9.8f, 2), Triple(9.8f, 0f, 3))
+        listOf(Triple(0f, 9.8f, 0), Triple(9.8f, 0f, 1), Triple(0f, -9.8f, 2), Triple(-9.8f, 0f, 3))
             .forEach { (x, y, turns) ->
                 val tilt = Tilt.fromGravity(x, y, 0f, turns)!!
                 assertEquals(0f, tilt.rollDeg, 0.01f)
                 assertEquals(0f, tilt.pitchDeg, 0.01f)
             }
+    }
+
+    @Test fun `leaning left reads the same however the phone is held`() {
+        // Ten degrees counterclockwise from each way of holding it.
+        for (turns in 0..3) {
+            val angle = Math.toRadians(turns * 90.0 + 10)
+            val tilt = Tilt.fromGravity((9.8 * Math.sin(angle)).toFloat(), (9.8 * Math.cos(angle)).toFloat(), 0f, turns)!!
+            assertEquals("held $turns", 10f, tilt.rollDeg, 0.01f)
+        }
     }
 
     @Test fun `screen facing the sky means the camera points down`() {
@@ -299,8 +308,38 @@ class ViewfinderTest {
         finder.update(screen(photo), w, h)
         assertBox(photo, finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h))
         assertBox(photo, finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h))
-        repeat(4) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        repeat(20) { finder.update(screen(photo), w, h) }
+        assertBox(photo, finder.area)
+        repeat(20) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
         assertBox(Box(0f, 0f, 1f, 1f), finder.area)
+    }
+
+    @Test fun `settles on the picture after another app filled the screen`() {
+        val finder = Viewfinder()
+        repeat(5) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        repeat(40) { finder.update(screen(photo), w, h) }
+        assertBox(photo, finder.area)
+    }
+
+    @Test fun `forgets a picture that is gone`() {
+        val finder = Viewfinder()
+        finder.update(screen(photo), w, h)
+        repeat(60) { finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h) }
+        assertNull(finder.area)
+    }
+
+    @Test fun `the guide's own card may hide an edge or lie on the picture`() {
+        for (card in listOf(0.05f..0.17f, 0.3f..0.4f, 0.4f..0.55f)) {
+            val hiding = Box(0f, card.start, 1f, card.endInclusive)
+            assertBox(photo, Viewfinder().update(screen(photo, dark = hiding), w, h, card))
+        }
+    }
+
+    @Test fun `dark things light up as the phone moves`() {
+        val finder = Viewfinder()
+        val dark = listOf(Box(0f, 0.3f, 0.8f, 0.5f), Box(0.2f, 0.15f, 1f, 0.3f))
+        repeat(4) { finder.update(screen(photo, dark = dark[it % 2]), w, h) }
+        assertBox(photo, finder.area)
     }
 }
 
@@ -345,5 +384,32 @@ class DirectorTest {
         director.plan(emptyMap(), picture(busyLeft = true), false)
         val after = List(20) { director.plan(emptyMap(), picture(busyLeft = false), true) }.last()
         assertEquals(2f / 3, after.sideX, 0.01f)
+    }
+}
+
+class HeldTest {
+    @Test fun `knows which side is up`() {
+        assertEquals(0, Tilt.quarterTurns(0f, 9.8f, 0f, 2))
+        assertEquals("top to the left", 1, Tilt.quarterTurns(9.8f, 0f, 1f, 0))
+        assertEquals("top to the right", 3, Tilt.quarterTurns(-9.8f, 0f, 1f, 0))
+        assertEquals(2, Tilt.quarterTurns(0f, -9.8f, 0f, 0))
+        assertEquals("flat on a table", 1, Tilt.quarterTurns(0.5f, 1f, 9.7f, 1))
+        assertEquals("halfway", 1, Tilt.quarterTurns(6.9f, 6.9f, 0f, 1))
+    }
+}
+
+class PersonFilterTest {
+    private fun body(x: Float) = Body(Pt(x, 0.3f), Pt(x, 0.4f), 0.15f, Pt(x, 0.6f))
+    private fun face(x: Float) = Face(Box(x - 0.05f, 0.25f, x + 0.05f, 0.35f))
+
+    @Test fun `a body without a face is not a person`() =
+        assertNull(PersonFilter().check(body(0.5f), listOf(face(0.9f)), 0))
+
+    @Test fun `someone who turns away stays a person`() {
+        val filter = PersonFilter()
+        assertTrue(filter.check(body(0.5f), listOf(face(0.5f)), 0) != null)
+        assertTrue(filter.check(body(0.55f), emptyList(), 100) != null)
+        assertNull("somewhere else", filter.check(body(0.9f), emptyList(), 200))
+        assertNull("much later", filter.check(body(0.55f), emptyList(), 2000))
     }
 }

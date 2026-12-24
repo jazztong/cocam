@@ -27,6 +27,12 @@ class TiltSensor(context: Context) : SensorEventListener {
         return Tilt.fromGravity(x, y, z, displayRotation) ?: Tilt(0f, 0f)
     }
 
+    /** How the phone itself is held, even when the screen does not turn with it. */
+    fun quarterTurns(current: Int): Int {
+        val (x, y, z) = gravity
+        return Tilt.quarterTurns(x, y, z, current)
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
         val old = gravity
         gravity = FloatArray(3) { old[it] + (event.values[it] - old[it]) * 0.3f }

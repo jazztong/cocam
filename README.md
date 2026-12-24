@@ -4,7 +4,7 @@ An Android camera that tells you where to stand and how to hold the phone when y
 
 Point it at a place. It recognises the kind of scene, decides how to frame the shot, and draws a figure where the person should stand, in the pose to copy. Then it gives one instruction at a time, such as "Take 2 steps back", "Lower the phone about 40 cm" or "Ask them to raise the arm on the left". When everything lines up, the frame turns green and the phone buzzes.
 
-**Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time.
+**Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time. It works with the phone held upright or sideways.
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 

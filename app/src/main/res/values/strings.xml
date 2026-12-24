@@ -39,7 +39,7 @@
     <string name="wait_for_eyes">Wait, eyes are closed</string>
     <string name="shoot">Perfect. Take the photo!</string>
 
-    <string name="why_zoom">You are very close, and that stretches faces</string>
+    <string name="why_zoom">Too close, it stretches faces</string>
     <string name="why_height_full">Waist height keeps their legs long</string>
     <string name="why_height_half">Hold it level with their chest</string>
     <string name="why_height_close">Hold it level with their eyes</string>
@@ -90,6 +90,7 @@
     <string name="smart_guide">Smart\nguide</string>
     <string name="guide_title">Smart guide</string>
     <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. Nothing is recorded or sent.\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="guide_searching">Looking for the camera picture</string>
     <string name="guide_overlay_step">Next, turn on “Display over other apps” for Co Cam, then come back here.</string>
     <string name="guide_start">Start</string>
     <string name="guide_cancel">Not now</string>
