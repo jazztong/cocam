@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -77,6 +79,8 @@ data class CameraState(
     val saving: Boolean = false,
     val notice: String? = null,
     val chatGpt: ChatGpt? = null,
+    val sample: Sample? = null,
+    val sampleShown: Boolean = true,
 )
 
 class CameraActions(
@@ -88,6 +92,8 @@ class CameraActions(
     val onShutter: () -> Unit = {},
     val onSmartGuide: () -> Unit = {},
     val onAskChatGpt: () -> Unit = {},
+    val onSample: (Boolean) -> Unit = {},
+    val onOpenSample: () -> Unit = {},
     val onOpenPhoto: () -> Unit = {},
 )
 
@@ -117,7 +123,11 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
             Column(Modifier.fillMaxSize()) {
                 InstructionCard(state, Modifier.padding(horizontal = 8.dp), compact = true)
                 Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp), Alignment.Center) {
-                    Picture(state, actions, { Zooms(state, actions, compact = true) }, preview)
+                    Picture(
+                        state, actions,
+                        { Zooms(state, actions, compact = true) },
+                        preview,
+                    )
                     if (more) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -142,7 +152,7 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
 
 @Composable
 private fun Picture(
-    state: CameraState, actions: CameraActions, controls: @Composable () -> Unit = {}, preview: @Composable () -> Unit,
+    state: CameraState, actions: CameraActions, controls: @Composable BoxScope.() -> Unit = {}, preview: @Composable () -> Unit,
 ) {
     val zoom by rememberUpdatedState(state.zoom)
     val onZoom by rememberUpdatedState(actions.onZoom)
@@ -160,6 +170,17 @@ private fun Picture(
                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        state.sample?.let {
+            // Away from where the person should be, and below the name of the plan.
+            val onRight = (it.advice.target?.centerX ?: 0f) <= 0.55f
+            val tall = it.picture.height > it.picture.width
+            SampleThumb(
+                it,
+                Modifier.align(if (onRight) Alignment.TopEnd else Alignment.TopStart).padding(top = 40.dp, start = 8.dp, end = 8.dp)
+                    .fillMaxWidth(if (tall) 0.28f else 0.36f).aspectRatio(it.picture.width.toFloat() / it.picture.height),
+                actions.onOpenSample,
             )
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { controls() }
@@ -197,10 +218,13 @@ private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier, c
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 36.dp else 52.dp), advice?.shot)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 32.dp else 48.dp), advice?.shot)
+            ShotScore(advice)
+        }
         Column(Modifier.weight(1f)) {
             Text(
-                advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
+                advice?.let(resources::instruction) ?: stringResource(R.string.looking),
                 color = color, fontSize = if (compact) 18.sp else 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             advice?.let(resources::detail)?.let { Text(it, color = Quiet, fontSize = 14.sp, lineHeight = 18.sp) }
@@ -241,7 +265,10 @@ private fun NextPose(actions: CameraActions) =
 /** @param everything false when the ones used most are shown elsewhere */
 @Composable
 private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips {
-    if (everything) NextPose(actions)
+    if (everything) {
+        NextPose(actions)
+    }
+    FilterChip(state.sampleShown, { actions.onSample(!state.sampleShown) }, { Text(stringResource(R.string.sample)) })
     FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
     FilterChip(
         state.autoShutter,

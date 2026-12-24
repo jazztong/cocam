@@ -29,7 +29,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.jazztong.cocam.coach.Box as CoachBox
@@ -69,7 +71,7 @@ class ScreenTest {
     fun takesAPhoto() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 20_000))
-            assertNotNull(device.wait(Until.findObject(By.text("Ask them to stand here")), 20_000))
+            assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
             Thread.sleep(5_000)
             saveScreenshot("camera")
@@ -149,7 +151,7 @@ class ScreenTest {
                             )
                             ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
                             Box(Modifier.offset(y = 34.dp)) {
-                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, {}, {})
+                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, true, {}, {}, {})
                             }
                         }
                     }
@@ -157,6 +159,34 @@ class ScreenTest {
                 Thread.sleep(1_500)
                 saveScreenshot("sideways_$turn")
             }
+        }
+    }
+
+    /** Someone is in the picture, and a sample person takes their place. */
+    @Test
+    fun previewsThePhoto() {
+        val photo = testPhoto()
+        val people = detectPeople(photo)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            for (shot in listOf(Shot.HALF_BODY, Shot.FULL_BODY)) {
+                val advice = coachPhoto(people, photo.width.toFloat() / photo.height, shot)
+                val sample = Sample(samplePhoto(photo, advice)!!, advice)
+                scenario.onActivity { it.setContent { CoCamTheme { SampleScreen(sample) {} } } }
+                Thread.sleep(1_500)
+                saveScreenshot("sample_${shot.name.lowercase()}")
+            }
+        }
+    }
+
+    @Test
+    fun opensThePreview() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
+            clickSteadily(By.desc("The best shot"))
+            assertNotNull("preview opens", device.wait(Until.findObject(By.text("Tap to go back")), 10_000))
+            saveScreenshot("sample_camera")
+            clickSteadily(By.text("Tap to go back"))
+            assertTrue("preview closes", device.wait(Until.gone(By.text("Tap to go back")), 10_000))
         }
     }
 
@@ -207,20 +237,20 @@ class ScreenTest {
                 assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 10_000))
                 saveScreenshot("${name}_${shot.name.lowercase()}")
             }
-            for (scene in listOf(Scene.SCENERY, Scene.INDOOR)) {
-                val advice = coachPhoto(People(null, emptyList()), 0.75f, Shot.AUTO, plan = Plan(scene, sideX = 2f / 3))
+            for ((shot, scene) in listOf(Shot.AUTO to Scene.GARDEN, Shot.HALF_BODY to Scene.INDOOR)) {
+                val advice = coachPhoto(People(null, emptyList()), 0.75f, shot, plan = Plan(scene, sideX = 2f / 3))
                 scenario.onActivity {
                     it.setContent {
                         CoCamTheme {
                             CameraLayout(
-                                CameraState(advice, 0f, 0.75f, zoom = 1f, zoomRange = 0.6f..10f, shot = Shot.AUTO),
+                                CameraState(advice, 0f, 0.75f, zoom = 1f, zoomRange = 0.6f..10f, shot = shot),
                                 CameraActions(),
                             ) { Box(Modifier.fillMaxSize().background(Color(0xFF6D8FA8))) }
                         }
                     }
                 }
                 Thread.sleep(1_500)
-                saveScreenshot("${name}_invite_${scene.name.lowercase()}")
+                saveScreenshot("${name}_empty_${scene.name.lowercase()}")
             }
         }
     }
@@ -245,4 +275,29 @@ fun saveScreenshot(name: String) {
     val shot = automation.takeScreenshot() ?: return
     File(folder).mkdirs()
     File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+}
+
+/** What every thread of the app is doing, and the end of the phone's log, to find out why something hangs. */
+fun saveState(name: String) {
+    val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+    val threads = Thread.getAllStackTraces().entries.joinToString("\n\n") { (thread, stack) ->
+        "${thread.name} ${thread.state}\n" + stack.joinToString("\n") { "    $it" }
+    }
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    File(folder).mkdirs()
+    File(folder, "$name.txt").writeText(threads + "\n\n" + device.executeShellCommand("logcat -d -t 1500"))
+}
+
+/** Clicks something on a screen that redraws all the time, where what was found can be gone a moment later. */
+fun clickSteadily(selector: BySelector) {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    repeat(10) {
+        try {
+            device.findObject(selector)?.let { return it.click() }
+        } catch (_: StaleObjectException) {
+            // Look again.
+        }
+        Thread.sleep(300)
+    }
+    throw AssertionError("cannot click $selector")
 }

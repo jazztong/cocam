@@ -106,19 +106,36 @@ class SmartGuideTest {
             scenario.onActivity { it.setContent { CameraLike(photo) } }
             // Her face fills the picture at 1x, which is too close.
             val zoom = cardSays("Zoom in to 2×", 30)
+            assertNotNull("shows the best shot", device.wait(Until.findObject(By.desc("The best shot")), 10_000))
             saveScreenshot("guide_over_person")
+            // The person in the small picture must not be coached as a second one.
+            assertTrue("still one person, but says $cardTexts", cardSays("Zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
-            device.findObject(By.descStartsWith("Zoom 1×")).click()
-            assertTrue("follows the zoom, but says $cardTexts", cardSays("Take ", 10))
+            // The emulator is slow here, and sometimes loses a tap.
+            for (tap in 1..4) {
+                clickSteadily(By.descStartsWith("Zoom 1×"))
+                if (cardSays("2×", 5)) break
+            }
+            val end = System.currentTimeMillis() + 15_000
+            while (cardSays("Zoom in", 0) && System.currentTimeMillis() < end) Thread.sleep(300)
+            val follows = cardSays("2×", 0) && cardTexts.none { it.startsWith("Zoom in") }
+            if (!follows) saveState("does_not_follow")
+            assertTrue("follows the zoom, but says $cardTexts", follows)
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }
-            assertTrue("invites, but says $cardTexts", cardSays("Ask them to stand here", 10))
-            // The outline itself must never be taken for a person.
+            assertTrue("frames the place, but says $cardTexts", cardSays("Set PHOTO", 10))
+            // The box itself must never be taken for a person.
             repeat(8) {
                 Thread.sleep(1_000)
-                assertTrue("still invites, but says $cardTexts", cardSays("Ask them to stand here", 0))
+                assertTrue("still sees nobody, but says $cardTexts", cardSays("Set PHOTO", 0))
             }
             saveScreenshot("guide_over_empty")
+            clickSteadily(By.desc("The best shot"))
+            assertTrue("previews, but says $cardTexts", cardSays("Tap to go back", 10))
+            Thread.sleep(1_000)
+            saveScreenshot("guide_sample")
+            clickSteadily(By.text("Tap to go back"))
+            assertTrue("guides again, but says $cardTexts", cardSays("Set PHOTO", 10))
             device.findObject(By.desc("Stop guide")).click()
             assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))
         }
@@ -157,7 +174,8 @@ class SmartGuideTest {
                 while ((mode != "PORTRAIT" || zoom == "1") && System.currentTimeMillis() < end) Thread.sleep(300)
                 Thread.sleep(2_000)
                 saveScreenshot("sets_the_camera")
-                assertEquals("mode", "PORTRAIT", mode)
+                cardSays("Auto", 5)
+                assertEquals("mode, with $cardTexts", "PORTRAIT", mode)
                 assertTrue("zoom is $zoom", zoom == "2" || zoom == "3")
                 val chosen = zoom
                 assertTrue("shows it, but says $cardTexts", cardSays("Auto: PORTRAIT", 5))

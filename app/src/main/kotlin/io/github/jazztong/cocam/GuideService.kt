@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -15,16 +17,20 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.LifecycleService
@@ -33,7 +39,9 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.jazztong.cocam.coach.Operator
+import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Panel
+import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -54,7 +62,16 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var reader: ScreenReader? = null
     private var guide: View? = null
     private var card: View? = null
+    private var sample: View? = null
+
+    /** The best shot in the corner of the picture, null while there is none. */
+    private var thumb: View? = null
+    private var thumbShows by mutableStateOf<Sample?>(null)
+    private var thumbWanted by mutableStateOf(true)
+    private val timing = SampleTiming()
+    private var taking = false
     private var screenHeight = 0
+    private var screenWidth = 0
 
     private var seen by mutableStateOf<ScreenAdvice?>(null)
     private var shot by mutableStateOf(Shot.AUTO)
@@ -63,6 +80,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var operating: ScheduledExecutorService? = null
     private var automatic by mutableStateOf(true)
     private var stuck by mutableStateOf(false)
+
+    /** What was found in the camera app last, to tell why its controls were not recognized. */
+    @Volatile private var report = ""
 
     private val screenChanges = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -112,6 +132,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         displays.registerDisplayListener(screenChanges, main)
         measure()
         showWindows()
+        main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
         val operator = Operator()
         operating = Executors.newSingleThreadScheduledExecutor().also {
             it.scheduleWithFixedDelay({ operate(operator) }, 1000, 700, TimeUnit.MILLISECONDS)
@@ -120,8 +141,15 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
 
     /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
     private fun operate(operator: Operator) {
+        if (reader?.paused != false) return
         val control = CameraControl.running ?: return
-        val look = control.look() ?: return
+        val look = control.look()
+        if (look == null) {
+            report = control.windowNames()
+            main.post { stuck = true }
+            return
+        }
+        report = look.toString()
         val panel = Panel.read(look.controls)
         val advice = seen?.advice
         // Not while waiting for someone, so the camera is left alone until it is needed.
@@ -132,7 +160,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         }
         val guide = reader?.guide
         if (tap != null && advice != null && guide != null) {
-            guide.keepShotAt(zoom)
+            // The zoom matters for the shot of a person only.
+            if (advice.subject != null) guide.keepShotAt(panel.zoom ?: zoom)
             control.tap(look.node(tap))
         }
         val stuckNow = operator.stuck
@@ -154,9 +183,15 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         reader = null
         projection?.stop()
         projection = null
-        listOfNotNull(guide, card).forEach(windows::removeView)
+        main.removeCallbacksAndMessages(SAMPLE)
+        listOfNotNull(guide, card, sample, thumb).forEach(windows::removeView)
+        thumb = null
+        thumbShows = null
+        timing.forget()
+        taking = false
         guide = null
         card = null
+        sample = null
         seen = null
     }
 
@@ -167,6 +202,12 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         @Suppress("DEPRECATION")
         display.getRealMetrics(size)
         screenHeight = size.heightPixels
+        if (screenWidth != size.widthPixels) {
+            // Unfolded or turned, everything is somewhere else.
+            dropThumb()
+            timing.forget()
+        }
+        screenWidth = size.widthPixels
         reader?.displayRotation = display.rotation
         reader?.watch(size.widthPixels, size.heightPixels, size.densityDpi)
     }
@@ -200,12 +241,23 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     reader?.zoom = it
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
-                settings = CameraSettings(
-                    automatic = CameraControl.running != null && automatic && !stuck,
-                    onToggle = if (CameraControl.running == null) null else ({ automatic = !automatic }),
-                ),
+                settings = cameraSettings(),
                 chatGpt = ChatGpt.get(this),
-                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture(), it.guide) } },
+                onAsk = {
+                    reader?.let {
+                        ChatGpt.get(this).ask(it.picture(), it.guide) {
+                            // The guide needs a few pictures to follow the new plan.
+                            thumbWanted = true
+                            timing.forget()
+                        }
+                    }
+                },
+                sampleShown = thumbWanted,
+                onSample = {
+                    thumbWanted = !thumbWanted
+                    timing.forget()
+                    if (!thumbWanted) dropThumb()
+                },
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
                     cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()
@@ -218,6 +270,121 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cover(cardParams.y) }
             windows.addView(it, cardParams)
         }
+    }
+
+    private fun cameraSettings() = when {
+        !CameraControl.isOffered(this) -> CameraSettings()
+        CameraControl.running == null -> CameraSettings(ControlState.NOT_ALLOWED) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        !automatic -> CameraSettings(ControlState.BY_HAND) { automatic = true }
+        !stuck -> CameraSettings(ControlState.AUTOMATIC) { automatic = false }
+        else -> CameraSettings(ControlState.LOST) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Co Cam", report))
+            Toast.makeText(this, R.string.camera_copied, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Keeps the small picture up to date. */
+    private fun refreshThumb() {
+        val reader = reader ?: return
+        main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
+        if (!thumbWanted || taking || sample != null) return
+        val now = seen
+        if (now == null) {
+            dropThumb()
+            timing.forget()
+            return
+        }
+        val look = reader.look() ?: return
+        if (timing.due(now.advice, look, SystemClock.elapsedRealtime(), listOf(now.area, now.turn))) takeSample(reader)
+    }
+
+    /** Hides the guide for a moment, to get a clean picture of the scene, and draws what it could become. */
+    private fun takeSample(reader: ScreenReader) {
+        taking = true
+        val area = seen?.area
+        val onPicture = card.takeIf { area != null && (reader.covered?.endInclusive ?: 0f) > area.top + 0.01f }
+        val hidden = listOfNotNull(guide, thumb, onPicture)
+        hidden.forEach { it.visibility = View.INVISIBLE }
+        val since = SystemClock.elapsedRealtime()
+        fun whenClean() {
+            val waited = SystemClock.elapsedRealtime() - since
+            if (reader.seenMs < since + CLEAN_MS && waited < GIVE_UP_MS) {
+                main.postDelayed(::whenClean, SAMPLE, 50)
+                return
+            }
+            val from = seen
+            val picture = reader.picture()
+            hidden.forEach { it.visibility = View.VISIBLE }
+            Thread {
+                val photo = if (from == null || picture == null) null else samplePhoto(picture, from.advice)
+                main.post {
+                    // The guide may have been stopped in the meantime.
+                    if (this.reader !== reader) return@post
+                    taking = false
+                    if (photo == null || from == null) timing.forget()
+                    else if (thumbWanted) showThumb(Sample(photo, from.advice, from.turn), from.area, reader)
+                }
+            }.start()
+        }
+        whenClean()
+    }
+
+    /** In an upper corner of the picture, away from where the person should be. */
+    private fun showThumb(shown: Sample, area: Box, reader: ScreenReader) {
+        if (screenWidth == 0 || screenHeight == 0) return
+        val long = minOf(area.width * screenWidth, area.height * screenHeight) * THUMB
+        val picture = shown.picture
+        val scale = long / maxOf(picture.width, picture.height)
+        val upright = shown.turn % 180 == 0
+        val width = ((if (upright) picture.width else picture.height) * scale).roundToInt()
+        val height = ((if (upright) picture.height else picture.width) * scale).roundToInt()
+        val margin = (THUMB_MARGIN_DP * resources.displayMetrics.density).roundToInt()
+        val onRight = !upright || (shown.advice.target?.centerX ?: 0f) <= 0.55f
+        val left = if (onRight) (area.right * screenWidth).roundToInt() - width - margin
+        else (area.left * screenWidth).roundToInt() + margin
+        val top = (maxOf(area.top, reader.covered?.endInclusive?.takeIf { it < area.bottom - 0.3f } ?: 0f) * screenHeight).roundToInt() + margin
+
+        val params = params(width, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
+            this.height = height
+            x = left
+            y = top
+        }
+        thumbShows = shown
+        reader.patch = Box(
+            left.toFloat() / screenWidth, top.toFloat() / screenHeight,
+            (left + width).toFloat() / screenWidth, (top + height).toFloat() / screenHeight,
+        )
+        val old = thumb
+        if (old != null) {
+            windows.updateViewLayout(old, params)
+            return
+        }
+        thumb = compose {
+            thumbShows?.let { SampleThumb(it, Modifier.fillMaxSize()) { open(it, reader) } }
+        }.also { windows.addView(it, params) }
+    }
+
+    private fun dropThumb() {
+        thumb?.let(windows::removeView)
+        thumb = null
+        thumbShows = null
+        reader?.patch = null
+    }
+
+    private fun open(shown: Sample, reader: ScreenReader) {
+        if (sample != null) return
+        reader.paused = true
+        val params = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            .apply { height = WindowManager.LayoutParams.MATCH_PARENT }
+        sample = compose {
+            SampleScreen(shown) {
+                sample?.let(windows::removeView)
+                sample = null
+                reader.paused = false
+            }
+        }.also { windows.addView(it, params) }
     }
 
     /** Tells the reader which rows of the screen the card hides. */
@@ -267,6 +434,18 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private const val EXTRA_CONSENT = "consent"
         private const val CHANNEL = "guide"
         private const val NOTIFICATION_ID = 1
+
+        /** Marks delayed work for the sample photo. */
+        private val SAMPLE = Any()
+
+        /** Until the copy of the screen no longer has the guide on it. */
+        private const val CLEAN_MS = 250L
+        private const val GIVE_UP_MS = 2500L
+        private const val TICK_MS = 400L
+
+        /** The long side of the small picture, as a part of the short side of the camera's picture. */
+        private const val THUMB = 0.38f
+        private const val THUMB_MARGIN_DP = 8
 
         /** Leaves the card inside the black bar that most camera apps have above their picture. */
         private const val CARD_TOP_DP = 34

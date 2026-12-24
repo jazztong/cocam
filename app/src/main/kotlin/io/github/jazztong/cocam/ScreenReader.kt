@@ -1,8 +1,10 @@
 package io.github.jazztong.cocam
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -10,6 +12,7 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
@@ -37,7 +40,10 @@ class ScreenReader(
     /** The rows of the screen that the guide's card hides, as fractions. */
     @Volatile var covered: ClosedFloatingPointRange<Float>? = null
 
-    private class Seen(val picture: Bitmap, val turn: Int)
+    /** The part of the screen that the small sample picture hides, as fractions. */
+    @Volatile var patch: Box? = null
+
+    private class Seen(val picture: Bitmap, val turn: Int, val timeMs: Long)
 
     @Volatile private var lastSeen: Seen? = null
 
@@ -46,6 +52,15 @@ class ScreenReader(
         val matrix = Matrix().apply { postRotate(turn.toFloat()) }
         Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
     }
+
+    /** When that was on the screen, on the clock of [SystemClock.elapsedRealtime]. */
+    val seenMs get() = lastSeen?.timeMs ?: 0L
+
+    /** The brightness of what the camera app showed last, to notice another view. */
+    fun look(): List<Float>? = lastSeen?.let { lookOf(it.picture) }
+
+    /** Set while something of this app covers the camera's picture. */
+    @Volatile var paused = false
 
     val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
@@ -62,6 +77,12 @@ class ScreenReader(
     private var detecting = false
     private var closed = false
     private var lastMs = 0L
+
+    /** The newest screen, kept until the next one, because Android sends none while nothing on it changes. */
+    private var newest: Image? = null
+    private var newestMs = 0L
+    private var isNew = false
+    private val next = Runnable(::analyzeNext)
     private var held = 0
 
     /** Call again whenever the screen changes size, as when the phone is unfolded or turned. */
@@ -72,7 +93,7 @@ class ScreenReader(
         val height = (screenHeight * scale).roundToInt()
         val old = reader
         if (old != null && old.width == width && old.height == height) return@post
-        val next = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        val next = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
         next.setOnImageAvailableListener(::onImage, handler)
         reader = next
         viewfinder = Viewfinder()
@@ -86,11 +107,16 @@ class ScreenReader(
             current.resize(width, height, dpi)
             current.surface = next.surface
         }
+        newest?.close()
+        newest = null
         old?.close()
     }
 
     fun close() = handler.post {
         closed = true
+        handler.removeCallbacks(next)
+        newest?.close()
+        newest = null
         display?.release()
         reader?.close()
         if (!detecting) finish()
@@ -104,13 +130,32 @@ class ScreenReader(
     private fun onImage(source: ImageReader) {
         if (closed || source !== reader) return
         val image = source.acquireLatestImage() ?: return
-        val now = System.nanoTime() / 1_000_000
-        if (detecting || now - lastMs < MIN_INTERVAL_MS) {
+        newest?.close()
+        newest = null
+        if (paused) {
             image.close()
             return
         }
-        lastMs = now
-        image.use(::analyze)
+        newest = image
+        newestMs = SystemClock.elapsedRealtime()
+        isNew = true
+        analyzeNext()
+    }
+
+    /** Looks at the newest screen as soon as it may, and again after a while when there is no newer one. */
+    private fun analyzeNext() {
+        handler.removeCallbacks(next)
+        val image = newest ?: return
+        if (closed || paused || detecting) return
+        val wait = lastMs + (if (isNew) MIN_INTERVAL_MS else REPEAT_MS) - SystemClock.elapsedRealtime()
+        if (wait > 0) {
+            handler.postDelayed(next, wait)
+            return
+        }
+        lastMs = SystemClock.elapsedRealtime()
+        isNew = false
+        analyze(image)
+        if (!detecting) handler.postDelayed(next, REPEAT_MS)
     }
 
     private fun analyze(image: Image) {
@@ -133,7 +178,8 @@ class ScreenReader(
         val w = (area.width * width).roundToInt().coerceAtMost(width - left)
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
-        lastSeen = Seen(picture, turn)
+        patch?.let { cover(picture, it, area) }
+        lastSeen = Seen(picture, turn, newestMs)
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
         )
@@ -149,9 +195,11 @@ class ScreenReader(
                 finish()
                 return@addOnCompleteListener
             }
-            if (!task.isSuccessful) return@addOnCompleteListener
-            val advice = guide.advise(task.result, brightness, tilted, time, aspect, ratio, MAX_ZOOM)
-            onAdvice(ScreenAdvice(advice, tilted.rollDeg, area, turn))
+            if (task.isSuccessful) {
+                val advice = guide.advise(task.result, brightness, tilted, time, aspect, ratio, MAX_ZOOM)
+                onAdvice(ScreenAdvice(advice, tilted.rollDeg, area, turn))
+            }
+            analyzeNext()
         }
     }
 
@@ -178,9 +226,24 @@ class ScreenReader(
         return Bitmap.createBitmap(padded, left, top, w, h)
     }
 
+    /** Paints over the sample picture with what is beside it, or the person in it would be coached. */
+    private fun cover(picture: Bitmap, patch: Box, area: Box) {
+        fun x(at: Float) = ((at - area.left) / area.width * picture.width).roundToInt().coerceIn(0, picture.width)
+        fun y(at: Float) = ((at - area.top) / area.height * picture.height).roundToInt().coerceIn(0, picture.height)
+        val hidden = Rect(x(patch.left), y(patch.top), x(patch.right), y(patch.bottom))
+        if (hidden.isEmpty) return
+        // The strip on the side where there is more picture left.
+        val from = if (hidden.left > picture.width - hidden.right) hidden.left - STRIP else hidden.right
+        if (from < 0 || from + STRIP > picture.width) return
+        val strip = Bitmap.createBitmap(picture, from, hidden.top, STRIP, hidden.height())
+        Canvas(picture).drawBitmap(strip, null, hidden, null)
+    }
+
     private companion object {
+        const val STRIP = 3
         const val LONG_SIDE = 1200
         const val MIN_INTERVAL_MS = 100L
+        const val REPEAT_MS = 400L
         const val MAX_ZOOM = 3f
     }
 }

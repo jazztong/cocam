@@ -3,6 +3,7 @@ package io.github.jazztong.cocam
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +48,11 @@ import io.github.jazztong.cocam.coach.Shot
 
 private val ZOOMS = listOf(1f, 2f, 3f, 0.6f)
 
-/** @param onToggle null when the app may not set the camera */
-class CameraSettings(val automatic: Boolean = false, val onToggle: (() -> Unit)? = null)
+/** NOT_ALLOWED until the user turns it on in the phone's settings, LOST when the camera's controls were not found. */
+enum class ControlState { NOT_OFFERED, NOT_ALLOWED, BY_HAND, AUTOMATIC, LOST }
+
+/** @param onTap what a tap on the settings does, null for nothing */
+class CameraSettings(val control: ControlState = ControlState.NOT_OFFERED, val onTap: (() -> Unit)? = null)
 
 /** The outline, laid exactly over the picture of the camera app below. */
 @Composable
@@ -83,6 +87,8 @@ fun GuideCard(
     settings: CameraSettings,
     chatGpt: ChatGpt,
     onAsk: () -> Unit,
+    sampleShown: Boolean,
+    onSample: () -> Unit,
     onDrag: (Float) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -92,7 +98,10 @@ fun GuideCard(
     LaunchedEffect(ready) { if (ready) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
 
     val icon = @Composable {
-        MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(28.dp), advice?.shot)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(28.dp), advice?.shot)
+            ShotScore(advice)
+        }
     }
     val plan = @Composable {
         // ChatGPT chooses the shot itself, and there is no room for both.
@@ -110,6 +119,7 @@ fun GuideCard(
             onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])
         }
     }
+    val sample = @Composable { CardButton("🖼", stringResource(if (sampleShown) R.string.sample_hide else R.string.sample_on), onSample) }
     val close = @Composable { CardButton("✕", stringResource(R.string.guide_stop), onClose) }
 
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
@@ -130,7 +140,10 @@ fun GuideCard(
                     plan()
                     zoomed()
                 }
-                close()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    close()
+                    sample()
+                }
             }
         } else {
             Column(
@@ -147,7 +160,10 @@ fun GuideCard(
                     plan()
                     zoomed()
                 }
-                close()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sample()
+                    close()
+                }
             }
         }
     }
@@ -158,6 +174,7 @@ fun GuideCard(
 private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifier, lines: Int) {
     val resources = LocalResources.current
     val text = advice?.let(resources::instruction) ?: stringResource(R.string.guide_searching)
+    val onTap by rememberUpdatedState(settings.onTap)
     var used by remember(text) { mutableIntStateOf(1) }
     Column(modifier, Arrangement.Center) {
         Text(
@@ -167,8 +184,9 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
         )
         if (advice == null) return@Column
         Text(
-            resources.settings(advice, settings.automatic),
-            settings.onToggle?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier,
+            resources.settings(advice, settings.control),
+            // Not a button to screen readers: its minimum size would cover the instruction above it.
+            Modifier.pointerInput(Unit) { detectTapGestures { onTap?.invoke() } },
             color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
@@ -180,6 +198,17 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
             )
         }
     }
+}
+
+/** How good the photo would be now, so that everyone sees each correction pay off. */
+@Composable
+fun ShotScore(advice: Advice?) {
+    val score = advice?.score ?: return
+    val description = stringResource(R.string.score, score)
+    Text(
+        "$score/10", Modifier.semantics { contentDescription = description },
+        color = if (score >= 9) Good else Adjust, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+    )
 }
 
 /** The pose to copy. It is kept off the picture, where it could be taken for a real person. */

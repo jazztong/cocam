@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -24,8 +26,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CameraScreen() {
@@ -71,11 +76,12 @@ fun CameraScreen() {
 
     val chatGpt = remember { ChatGpt.get(context) }
     val startGuide = rememberGuideStarter()
+    var sample by remember { mutableStateOf<Sample?>(null) }
     val advice = session.advice
     val move = advice?.instruction?.move
     val ready = advice?.ready == true
-    LaunchedEffect(ready, autoShutter) {
-        if (!ready) return@LaunchedEffect
+    LaunchedEffect(ready, autoShutter, sample == null) {
+        if (!ready || sample != null) return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (autoShutter) {
             // Long enough for everyone to settle; moving away cancels it.
@@ -101,6 +107,25 @@ fun CameraScreen() {
         }
     }
 
+    val timing = remember { SampleTiming() }
+    var thumbShown by rememberSaveable { mutableStateOf(true) }
+    var thumb by remember { mutableStateOf<Sample?>(null) }
+    LaunchedEffect(thumbShown, sample == null) {
+        if (!thumbShown) {
+            thumb = null
+            timing.forget()
+        }
+        while (thumbShown && sample == null) {
+            delay(400)
+            val now = session.advice ?: continue
+            val picture = previewView.bitmap ?: continue
+            if (timing.due(now, lookOf(picture), SystemClock.elapsedRealtime())) {
+                thumb = withContext(Dispatchers.Default) { samplePhoto(picture, now) }?.let { Sample(it, now) }
+                if (thumb == null) timing.forget()
+            }
+        }
+    }
+
     CameraLayout(
         state = CameraState(
             advice = advice,
@@ -116,6 +141,8 @@ fun CameraScreen() {
             saving = session.saving,
             notice = session.notice,
             chatGpt = chatGpt,
+            sample = thumb,
+            sampleShown = thumbShown,
         ),
         actions = CameraActions(
             onShot = {
@@ -130,19 +157,28 @@ fun CameraScreen() {
             onSmartGuide = startGuide,
             onAskChatGpt = {
                 shot = Shot.AUTO
-                chatGpt.ask(previewView.bitmap, session.guide)
+                chatGpt.ask(previewView.bitmap, session.guide) {
+                    thumbShown = true
+                    timing.forget()
+                }
             },
+            onSample = { thumbShown = it },
+            onOpenSample = { sample = thumb },
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },
     )
+    sample?.let {
+        BackHandler { sample = null }
+        SampleScreen(it) { sample = null }
+    }
 }
 
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {
     Shot.CLOSE_UP -> 3f
     Shot.SCENIC, Shot.FULL_BODY, Shot.HALF_BODY -> 2f
-    Shot.AUTO, Shot.VIEW, Shot.GROUP -> 1f
+    Shot.AUTO, Shot.VIEW, Shot.UPPER_BODY, Shot.GROUP -> 1f
 }
 
 /** A display listener, because turning a phone upside down changes nothing else. */

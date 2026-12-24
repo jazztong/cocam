@@ -141,14 +141,15 @@ class CoachTest {
         assertEquals(Shot.HALF_BODY, Coach().advise(near.copy(chosenZoom = 2f)).shot)
     }
 
-    @Test fun `an empty place shows where to stand`() {
+    @Test fun `a chosen shot of a person shows where to stand`() {
         val empty = goodFull.frame(0).copy(body = null, faces = emptyList())
-        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, Shot.SCENIC, sideX = 2f / 3))
+        val advice = Coach().advise(empty, Shot.SCENIC, Plan(Scene.SCENERY, sideX = 2f / 3))
         assertEquals(Move.STAND_HERE, advice.instruction.move)
         assertEquals(2f / 3, advice.target!!.centerX, 0.01f)
         assertEquals(Posture.WALKING, advice.posture)
         assertNull("a face needs no pose", Coach().advise(empty, Shot.CLOSE_UP).pose)
-        assertFalse(Coach().advise(empty, poseTurn = 1).posture == Coach().advise(empty, poseTurn = 0).posture)
+        val turns = (0..1).map { Coach().advise(empty, Shot.FULL_BODY, poseTurn = it).posture }
+        assertFalse(turns[0] == turns[1])
     }
 
     @Test fun `light is a tip and never blocks the shot`() {
@@ -225,7 +226,7 @@ class CoachTest {
         assertEquals(Shot.GROUP, good.shot)
         assertEquals(Move.SHOOT, good.instruction.move)
         assertEquals(Move.STEP_BACK, group(0.04f, 0.5f, 0.96f).instruction.move)
-        assertEquals(Move.STEP_CLOSER, group(0.45f, 0.55f, size = 0.03f).instruction.move)
+        assertEquals(Move.STEP_CLOSER, group(0.45f, 0.55f, size = 0.045f).instruction.move)
     }
 }
 
@@ -552,9 +553,28 @@ class PlaceTest {
         assertEquals(Move.SHOOT, advise(-14f, sightX = 0.35f, plan = plan).instruction.move)
     }
 
-    @Test fun `elsewhere it still invites a person, unless a view is asked for`() {
-        assertEquals(Move.STAND_HERE, advise(-14f, plan = Plan(Scene.CITY)).instruction.move)
-        assertEquals(Move.SHOOT, advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).instruction.move)
+    @Test fun `without people it frames the place, whatever the place is`() {
+        for (scene in Scene.entries) {
+            val advice = advise(-14f, plan = Plan(scene))
+            assertEquals("$scene", Shot.VIEW, advice.shot)
+            assertEquals(Move.SHOOT, advice.instruction.move)
+            assertNull(advice.target)
+            assertNull("nobody is made up", advice.withPerson)
+        }
+        val asked = advise(-14f, plan = Plan(Scene.CITY, Shot.FULL_BODY)).withPerson!!
+        assertTrue("ready for the one the plan asks for", asked.shot == Shot.FULL_BODY && asked.target != null)
+        assertNull(advise(-14f, plan = Plan(Scene.CITY, Shot.VIEW)).withPerson)
+        assertNull(advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).withPerson)
+    }
+
+    @Test fun `a crowd far away belongs to the place`() {
+        fun crowd(size: Float) = Frame(
+            0, 1.33f, focalOverHeight(23f, 1.33f), 0f, -14f,
+            faces = (0..3).map { Face(Box(0.2f + it * 0.1f, 0.6f, 0.2f + it * 0.1f + size, 0.6f + size)) },
+        )
+        assertEquals(Shot.VIEW, Coach().advise(crowd(0.03f)).shot)
+        assertEquals(Shot.GROUP, Coach().advise(crowd(0.06f)).shot)
+        assertEquals("when asked for", Shot.GROUP, Coach().advise(crowd(0.03f), Shot.GROUP).shot)
     }
 
     @Test fun `a person who walks in is coached`() {
@@ -562,5 +582,141 @@ class PlaceTest {
         val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body = person)
         val advice = Coach().advise(frame, plan = Plan(Scene.SCENERY, Shot.VIEW))
         assertTrue("${advice.shot}", advice.shot != Shot.VIEW && advice.subject != null)
+    }
+}
+
+class SittingTest {
+    /** At a table, seen from the side. The hips are the detector's guess, far too high, and nothing below them shows. */
+    private val left = Side(Pt(0.33f, 0.6f), Pt(0.31f, 0.73f), Pt(0.39f, 0.78f), Pt(0.37f, 0.72f))
+    private val right = Side(Pt(0.48f, 0.57f), Pt(0.57f, 0.6f), null, Pt(0.45f, 0.68f))
+    private val atTable = Body(Pt(0.48f, 0.525f), Pt(0.405f, 0.585f), 0.12f, Pt(0.41f, 0.7f), null, left, right)
+    private val head = Box(0.36f, 0.43f, 0.53f, 0.57f)
+
+    private fun advise(body: Body, yaw: Float, plan: Plan = Plan(Scene.INDOOR), poseTurn: Int = 0, eyes: Float? = null): Advice {
+        val coach = Coach()
+        return (0L..2000L step 100).map {
+            val face = Face(head, yaw, eyes)
+            coach.advise(
+                Frame(it, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body, listOf(face), zoom = 1f, maxZoom = 3f),
+                plan = plan, poseTurn = poseTurn,
+            )
+        }.last()
+    }
+
+    @Test fun `someone busy at a table is left as they are`() {
+        val advice = advise(atTable, yaw = 45f, eyes = 0.1f)
+        assertEquals(Shot.UPPER_BODY, advice.shot)
+        assertTrue(advice.candid)
+        assertNull(advice.posture)
+        assertEquals("space where they look", 1f / 3, advice.target!!.centerX, 0.01f)
+        assertEquals(2f / 3, advise(atTable, yaw = -45f).target!!.centerX, 0.01f)
+        assertTrue("${advice.instruction}", advice.instruction.move !in listOf(Move.ZOOM_IN, Move.STEP_BACK, Move.STEP_CLOSER, Move.WAIT_FOR_EYES))
+        assertEquals(CameraMode.PORTRAIT, advice.mode)
+    }
+
+    @Test fun `looking at the camera they get poses for the upper body when asked`() {
+        val advice = advise(atTable, yaw = 0f)
+        assertFalse(advice.candid)
+        assertNull(advice.posture)
+        for (turn in 1..3) assertTrue(advise(atTable, 0f, poseTurn = turn).posture!!.suits(Shot.UPPER_BODY))
+    }
+
+    @Test fun `knees level with the hips mean sitting`() {
+        val ankles = 0.85f
+        fun legs(side: Side, knee: Float) = side.copy(knee = Pt(side.hip!!.x + 0.1f, knee), ankle = Pt(side.hip!!.x + 0.1f, ankles))
+        val body = atTable.copy(ankle = Pt(0.5f, ankles))
+        assertEquals(Shot.UPPER_BODY, advise(body.copy(left = legs(left, 0.73f), right = legs(right, 0.71f)), 0f).shot)
+    }
+
+    @Test fun `ChatGPT can leave someone as they are`() =
+        assertNull(advise(atTable, 0f, Plan(Scene.INDOOR, Shot.HALF_BODY, natural = true)).posture)
+
+    @Test fun `one glance aside changes nothing`() {
+        val coach = Coach()
+        fun at(time: Long, yaw: Float) = coach.advise(
+            Frame(time, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, atTable, listOf(Face(head, yaw)), maxZoom = 3f),
+        )
+        (0L..1000L step 100).forEach { at(it, 0f) }
+        assertFalse(at(1100, 60f).candid)
+        assertFalse(at(1200, 0f).candid)
+    }
+}
+
+class ScoreTest {
+    /** The score after holding still for a moment, at every step of a move. */
+    private fun scores(vararg frames: Frame): List<Int> {
+        val coach = Coach()
+        var time = 0L
+        return frames.map { frame ->
+            (0..30).map { time += 50; coach.advise(frame.copy(timeMs = time)) }.last().score!!
+        }
+    }
+
+    private fun place(roll: Float, pitch: Float) = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), roll, pitch)
+
+    private fun faces(size: Float, x: Float = 0.5f, light: Light? = null) = Frame(
+        0, 0.75f, 0.66f, 0f, -2f, zoom = 1f, maxZoom = 1f, light = light,
+        faces = listOf(-0.25f, 0f, 0.25f).map { dx ->
+            val left = x + dx * size / 0.08f - size / 2
+            Face(Box(left, 0.34f - size / 2, left + size, 0.34f + size / 2))
+        },
+    )
+
+    @Test fun `every step towards the best picture raises it`() {
+        val place = scores(place(12f, 25f), place(5f, 25f), place(0f, -11f))
+        assertEquals("$place", place.sorted().distinct(), place)
+        val group = scores(faces(0.045f, 0.75f), faces(0.045f), faces(0.08f))
+        assertEquals("$group", group.sorted().distinct(), group)
+        assertEquals(10, group.last())
+    }
+
+    @Test fun `ten only when there is nothing to correct`() {
+        val coach = Coach()
+        val advice = (0L..2000L step 50).map { coach.advise(place(0f, -11f).copy(timeMs = it)) }.last()
+        assertTrue("${advice.instruction}", advice.ready)
+        assertEquals(10, advice.score)
+        assertTrue(scores(place(4f, -11f)).last() < 10)
+    }
+
+    @Test fun `it holds still in a trembling hand`() {
+        val coach = Coach()
+        val seen = (0..100).map { coach.advise(place(5f + (it % 3) * 0.4f, 0f).copy(timeMs = it * 50L)).score }
+        assertEquals(1, seen.drop(20).distinct().size)
+    }
+
+    @Test fun `no score for a person who is not there yet`() =
+        assertNull(Coach().advise(place(0f, 0f), Shot.HALF_BODY).score)
+}
+
+class SampleTimingTest {
+    private val timing = SampleTiming()
+    private fun advice(shot: Shot = Shot.HALF_BODY, move: Move = Move.STEP_BACK) = Advice(Instruction(move), shot)
+    private fun look(brightness: Float) = List(64) { brightness + it % 5 }
+
+    /** How many are drawn while this lasts. */
+    private fun during(times: LongRange, advice: Advice, brightness: (Long) -> Float) =
+        times.step(500).count { timing.due(advice, look(brightness(it)), it) }
+
+    @Test fun `drawn once while nothing changes`() =
+        assertEquals(1, during(0L..60_000, advice()) { 100f + it % 3 })
+
+    @Test fun `drawn again for another plan or another view`() {
+        assertEquals(1, during(0L..10_000, advice()) { 100f })
+        assertEquals(1, during(10_500L..20_000, advice(Shot.CLOSE_UP)) { 100f })
+        assertEquals(1, during(20_500L..30_000, advice(Shot.CLOSE_UP)) { 160f })
+    }
+
+    @Test fun `waits while the phone is moving`() =
+        assertEquals(0, during(0L..10_000, advice()) { it / 25f })
+
+    @Test fun `leaves the guide alone at the best moment`() {
+        assertEquals(1, during(0L..10_000, advice()) { 100f })
+        assertEquals(0, during(10_500L..20_000, advice(move = Move.SHOOT)) { 160f })
+    }
+
+    @Test fun `drawn at once when asked`() {
+        during(0L..10_000, advice()) { 100f }
+        timing.forget()
+        assertEquals(1, during(10_500L..12_000, advice()) { 100f })
     }
 }

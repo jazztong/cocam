@@ -1,5 +1,6 @@
 package io.github.jazztong.cocam.coach
 
+import java.util.Locale
 import kotlin.math.abs
 
 /** Something with a text on the screen of a camera app. */
@@ -23,7 +24,7 @@ class Panel(
 
         fun read(controls: List<Control>): Panel {
             val modes = CameraMode.entries.mapNotNull { mode ->
-                val named = controls.indices.filter { controls[it].text.trim().equals(mode.name, ignoreCase = true) }
+                val named = controls.indices.filter { nameOf(controls[it].text) == mode.name }
                 (named.firstOrNull { controls[it].selected } ?: named.firstOrNull())?.let { mode to it }
             }.toMap()
             val mode = modes.entries.firstOrNull { controls[it.value].selected }?.key
@@ -50,6 +51,9 @@ class Panel(
                 elsewhere = elsewhere,
             )
         }
+
+        /** Descriptions for screen readers add to the name, as in "Portrait mode, selected". */
+        private fun nameOf(text: String) = text.substringBefore(',').trim().uppercase(Locale.ROOT).removeSuffix(" MODE")
 
         private fun sameRow(a: Control, b: Control) = abs(a.box.centerY - b.box.centerY) < 0.02f
     }

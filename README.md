@@ -6,7 +6,7 @@ Point it at a place. It recognises the kind of scene, decides how to frame the s
 
 **Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time. It works with the phone held upright or sideways. A box marks the best framing; move until it fills the picture.
 
-The `cocam-control.apk` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
+The `cocam-control.apk` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. The line with the mode on the guide shows whether it is on, and tapping it opens the setting. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 
@@ -40,9 +40,21 @@ Distances assume average adult proportions, so treat steps and centimetres as es
 
 These are common portrait conventions written as rules in `Director.kt` and `Pose.kt`. No model was trained on photographs.
 
-At open scenery with nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. "View" under "More" does this anywhere.
+With nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. To see where they should stand before that, choose a shot under "More".
+
+Someone who sits, or whose legs are out of sight, is framed from head to waist with the place around them. When they look away from the camera, busy with something, they are left as they are, with more space on the side they look to.
 
 Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
+
+## The best shot in the corner
+
+A small picture in the corner of the camera shows the photo to aim for, and is drawn again when the view or the plan changes. Tap it to make it large, so you can hold it up for everyone. "Preview", or 🖼 on the smart guide, hides it.
+
+It takes what the camera sees, frames it the best way and draws a sample person in the suggested pose where yours should stand. Anyone already in the picture is smoothed over. A place, a group or someone who looks best left alone is only framed. The phone draws it by itself in a moment, so it is an illustration and not a real photo. ChatGPT decides the plan behind it, but cannot draw the picture, because OpenAI does not support images for apps that use your plan. On the smart guide the lines disappear for half a second each time, to get a clean look at the scene.
+
+## Shot score
+
+The number from 1 to 10 says how good the photo would be now, so you see every correction pay off. It comes from the same checks as the instructions: distance, height, level, aim, pose and light. [NIMA](https://github.com/idealo/image-quality-assessment), a ready-made model that rates photos, was tried for this. On 21 photos it noticed blur and harsh light, but cutting away 40% of the picture lowered its rating in only 50 of 84 tries.
 
 ## ChatGPT, optional
 
@@ -65,6 +77,7 @@ The APK is signed with the debug key in this repository, so anyone can sign an u
 ## Build
 
 ```sh
+tools/sample-photos.sh              # photos of real places and people for the device tests
 ./gradlew :coach:test :cloud:test   # coaching rules and ChatGPT, no device needed
 ./gradlew :app:assembleRelease      # APK
 ./gradlew :app:connectedControlDebugAndroidTest # detection and screens, on a device or emulator
