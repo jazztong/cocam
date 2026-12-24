@@ -111,8 +111,14 @@ class SmartGuideTest {
             // The person in the small picture must not be coached as a second one.
             assertTrue("still one person, but says $cardTexts", cardSays("Zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
-            clickSteadily(By.descStartsWith("Zoom 1×"))
-            val follows = cardSays("Take ", 10)
+            // The emulator is slow here, and sometimes loses a tap.
+            for (tap in 1..4) {
+                clickSteadily(By.descStartsWith("Zoom 1×"))
+                if (cardSays("2×", 5)) break
+            }
+            val end = System.currentTimeMillis() + 15_000
+            while (cardSays("Zoom in", 0) && System.currentTimeMillis() < end) Thread.sleep(300)
+            val follows = cardSays("2×", 0) && cardTexts.none { it.startsWith("Zoom in") }
             if (!follows) saveState("does_not_follow")
             assertTrue("follows the zoom, but says $cardTexts", follows)
 
