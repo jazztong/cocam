@@ -15,26 +15,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pictures:
+  readers:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [photo, blank, blank_hidden, other_hidden]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: |
-          pip install -q onnxruntime huggingface_hub numpy
-      - run: |
-          for v in 1.29.0 1.28.0 1.27.0 1.26.0; do
-            pip install -q onnxruntime==$v || continue
-            python trial/speed.py
-          done
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0
+      - run: python trial/readers.py ${{ matrix.way }}
       - name: Publish pictures
-        if: always()
         run: |
-          exit 0
+          cd trial/out
           git init -q -b results
           git add .
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-phone
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-${{ matrix.way }}
