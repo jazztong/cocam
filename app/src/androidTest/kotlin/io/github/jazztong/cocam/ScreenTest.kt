@@ -277,6 +277,12 @@ fun saveScreenshot(name: String) {
     File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
+fun saveText(name: String, text: String) {
+    val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+    File(folder).mkdirs()
+    File(folder, "$name.txt").writeText(text)
+}
+
 /** Clicks something on a screen that redraws all the time, where what was found can be gone a moment later. */
 fun clickSteadily(selector: BySelector) {
     val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())

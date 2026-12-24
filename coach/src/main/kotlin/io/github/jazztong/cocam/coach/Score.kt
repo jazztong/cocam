@@ -15,18 +15,18 @@ internal class Score {
 
     /** @param error how far off, in the unit of the tolerance */
     fun rate(check: Check, error: Float, tolerance: Float, ok: Boolean) {
-        quality[check] = if (ok) 1f else (1 - (error / tolerance - 1) / HOPELESS).coerceIn(0f, 0.9f)
+        quality[check] = if (ok) 1f else (1 - (error / tolerance - 1) / HOPELESS).coerceIn(0f, 0.8f)
     }
 
     fun rate(check: Check, quality: Float) {
         this.quality[check] = quality
     }
 
-    /** @param waiting the framing is right, but this is not the moment */
-    fun read(waiting: Boolean = false): Int {
+    /** @param ready nothing is left to correct; until then the best scores are out of reach */
+    fun read(ready: Boolean): Int {
         val total = quality.entries.sumOf { (check, value) -> (check.weight * value).toDouble() }
         var now = (1 + 9 * total / quality.keys.sumOf { it.weight }).toFloat()
-        if (waiting) now = minOf(now, 8f)
+        if (!ready) now = minOf(now, 8f)
         val calm = smooth.let { if (it == null) now else it + (now - it) * 0.3f }
         smooth = calm
         // It takes more than a trembling hand to change the number.
@@ -43,13 +43,13 @@ internal class Score {
 
     private val Check.weight
         get() = when (this) {
-            Check.DISTANCE -> 3
-            Check.HEIGHT, Check.LEVEL, Check.AIM, Check.POSE -> 2
+            Check.DISTANCE, Check.AIM -> 3
+            Check.HEIGHT, Check.LEVEL, Check.POSE -> 2
             Check.LIGHT -> 1
         }
 
     private companion object {
         /** This many tolerances past the limit, a check is worth nothing. */
-        const val HOPELESS = 5f
+        const val HOPELESS = 3f
     }
 }

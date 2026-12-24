@@ -81,7 +81,7 @@ class Coach {
             tip = plan.tip,
             zoom = zoomFor(subject.shot, frame),
             candid = candid,
-            score = score.read(waiting = next.move == Move.WAIT_FOR_EYES),
+            score = score.read(ready = next.move == Move.SHOOT),
         )
     }
 
@@ -151,7 +151,7 @@ class Coach {
             passed = passed.toSet(),
             tip = plan.tip,
             view = Box(dx, dy, 1 + dx, 1 + dy),
-            score = score.read(),
+            score = score.read(ready = next == Move.SHOOT),
         )
     }
 
@@ -210,7 +210,7 @@ class Coach {
         val sizeError = max(s.sizeRatio, 1 / s.sizeRatio)
         val distanceOk = check(Check.DISTANCE, sizeError - 1, s.sizeTolerance) && betterZoom == null
         if (!distanceOk) passed -= Check.DISTANCE
-        if (betterZoom != null) score.rate(Check.DISTANCE, 0.5f)
+        if (betterZoom != null) score.rate(Check.DISTANCE, 0f)
         val heightOk = check(Check.HEIGHT, abs(s.raiseM), s.raiseToleranceM)
         val levelOk = check(Check.LEVEL, abs(frame.rollDeg), 2.5f)
         val aimOk = check(Check.AIM, max(abs(s.dx), abs(s.dy)), 0.06f)

@@ -15,11 +15,12 @@ class SampleTiming {
     /**
      * Ask a few times a second.
      *
+     * @param place where the camera shows its picture, when that can change
      * @param look the picture in a few patches of brightness, from 0 to 255
      */
-    fun due(advice: Advice, look: List<Float>, timeMs: Long): Boolean {
+    fun due(advice: Advice, look: List<Float>, timeMs: Long, place: Any? = null): Boolean {
         val now = Moment(
-            listOf(advice.shot, advice.scene, advice.posture, advice.candid, advice.withPerson?.shot, advice.withPerson?.posture),
+            listOf(place, advice.shot, advice.scene, advice.posture, advice.candid, advice.withPerson?.shot, advice.withPerson?.posture),
             look, timeMs,
         )
         val still = since?.takeIf { it.wanted == now.wanted && differ(it.look, look) < MOVED } ?: now.also { since = it }

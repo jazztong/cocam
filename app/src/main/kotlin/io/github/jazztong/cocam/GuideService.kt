@@ -297,7 +297,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             return
         }
         val look = reader.look() ?: return
-        if (timing.due(now.advice, look, SystemClock.elapsedRealtime())) takeSample(reader)
+        if (timing.due(now.advice, look, SystemClock.elapsedRealtime(), listOf(now.area, now.turn))) takeSample(reader)
     }
 
     /** Hides the guide for a moment, to get a clean picture of the scene, and draws what it could become. */
@@ -307,7 +307,13 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         val onPicture = card.takeIf { area != null && (reader.covered?.endInclusive ?: 0f) > area.top + 0.01f }
         val hidden = listOfNotNull(guide, thumb, onPicture)
         hidden.forEach { it.visibility = View.INVISIBLE }
-        main.postDelayed({
+        val since = SystemClock.elapsedRealtime()
+        fun whenClean() {
+            val waited = SystemClock.elapsedRealtime() - since
+            if (reader.seenMs < since + CLEAN_MS && waited < GIVE_UP_MS) {
+                main.postDelayed(::whenClean, SAMPLE, 50)
+                return
+            }
             val from = seen
             val picture = reader.picture()
             hidden.forEach { it.visibility = View.VISIBLE }
@@ -321,7 +327,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     else if (thumbWanted) showThumb(Sample(photo, from.advice, from.turn), from.area, reader)
                 }
             }.start()
-        }, SAMPLE, CLEAN_MS)
+        }
+        whenClean()
     }
 
     /** In an upper corner of the picture, away from where the person should be. */
@@ -432,7 +439,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private val SAMPLE = Any()
 
         /** Until the copy of the screen no longer has the guide on it. */
-        private const val CLEAN_MS = 500L
+        private const val CLEAN_MS = 250L
+        private const val GIVE_UP_MS = 2500L
         private const val TICK_MS = 400L
 
         /** The long side of the small picture, as a part of the short side of the camera's picture. */

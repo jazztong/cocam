@@ -89,6 +89,20 @@ class SmartGuideTest {
         }
     }
 
+    /** Taps the zoom button, and keeps what the system knows about the tap in case it does nothing. */
+    @RequiresApi(34)
+    private fun tapZoom() {
+        val button = device.findObject(By.descStartsWith("Zoom 1×"))
+        val bounds = button.visibleBounds
+        button.click()
+        if (cardSays("2×", 5)) return
+        saveText(
+            "lost_tap",
+            "tapped $bounds, card says $cardTexts\n" + device.executeShellCommand("dumpsys input") +
+                device.executeShellCommand("logcat -d -t 600"),
+        )
+    }
+
     @Test
     fun guidesOverAnotherCamera() {
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -111,11 +125,7 @@ class SmartGuideTest {
             // The person in the small picture must not be coached as a second one.
             assertTrue("still one person, but says $cardTexts", cardSays("Zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
-            // On a slow emulator a tap can get lost while the card is redrawn.
-            var taps = 0
-            do {
-                clickSteadily(By.descStartsWith("Zoom "))
-            } while (device.wait(Until.findObject(By.descStartsWith("Zoom 2×")), 3_000) == null && ++taps < 3)
+            tapZoom()
             assertTrue("follows the zoom, but says $cardTexts", cardSays("Take ", 10))
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }

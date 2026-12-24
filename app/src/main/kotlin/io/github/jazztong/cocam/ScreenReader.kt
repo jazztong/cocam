@@ -12,6 +12,7 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
@@ -42,7 +43,7 @@ class ScreenReader(
     /** The part of the screen that the small sample picture hides, as fractions. */
     @Volatile var patch: Box? = null
 
-    private class Seen(val picture: Bitmap, val turn: Int)
+    private class Seen(val picture: Bitmap, val turn: Int, val timeMs: Long)
 
     @Volatile private var lastSeen: Seen? = null
 
@@ -51,6 +52,9 @@ class ScreenReader(
         val matrix = Matrix().apply { postRotate(turn.toFloat()) }
         Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
     }
+
+    /** When that was on the screen, on the clock of [SystemClock.elapsedRealtime]. */
+    val seenMs get() = lastSeen?.timeMs ?: 0L
 
     /** The brightness of what the camera app showed last, to notice another view. */
     fun look(): List<Float>? = lastSeen?.let { lookOf(it.picture) }
@@ -145,7 +149,7 @@ class ScreenReader(
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
         patch?.let { cover(picture, it, area) }
-        lastSeen = Seen(picture, turn)
+        lastSeen = Seen(picture, turn, SystemClock.elapsedRealtime())
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
         )
