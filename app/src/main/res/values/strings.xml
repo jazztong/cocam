@@ -168,6 +168,15 @@
     <string name="pictures_outdated">OpenAI no longer accepts the Codex in this app. Install a newer Co Cam.</string>
     <string name="pictures_none">ChatGPT did not make a picture. Try again.</string>
     <string name="pictures_slow">ChatGPT took too long. Try again.</string>
+    <string name="pictures_no_view">There was no view of the scene to draw from. Try again.</string>
+    <string name="status_off">ChatGPT not connected</string>
+    <string name="status_advice_only">ChatGPT ready · advice only</string>
+    <string name="status_ready">ChatGPT ready · with pictures</string>
+    <string name="status_looking">ChatGPT is looking… %1$d s</string>
+    <string name="status_drawing">ChatGPT is drawing… %1$d s</string>
+    <string name="status_advised">✓ Advice by ChatGPT</string>
+    <string name="status_drew">✓ Picture by ChatGPT</string>
+    <string name="status_failed">ChatGPT failed · tap to see why</string>
     <string name="chatgpt_page">You can go back to Co Cam now.</string>
     <string name="chatgpt_open_app">Open Co Cam</string>
 

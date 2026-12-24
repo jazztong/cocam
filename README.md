@@ -60,9 +60,11 @@ The number from 1 to 10 says how good the photo would be now, so you see every c
 
 "Connect ChatGPT" signs you in through your browser with [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and uses your own plan, so no API key is needed. "Ask ChatGPT" then sends one small copy of the picture and gets back a plan: the framing, where to stand, the poses and a tip. The live guidance towards that plan still runs on the phone. OpenAI decides which plans can be used this way.
 
+A line on the camera and on the smart guide says what ChatGPT is doing: not connected, ready, looking or drawing with the seconds, done or failed. Tap it after a failure to see the reason.
+
 ### Real pictures of the best shot
 
-With a paid ChatGPT plan, "Ask ChatGPT" can also make the picture in the corner from what the camera sees. It takes a minute or two and counts towards your plan. It stays until you hide it or ask again. If it fails, Co Cam says why and the quick picture stays.
+With a paid ChatGPT plan, "Ask ChatGPT" can also make the picture in the corner from what the camera sees. It takes a minute or two and counts towards your plan. It is marked "ChatGPT" and stays until you hide it or ask again. If it fails, Co Cam says why and the quick picture stays.
 
 OpenAI makes pictures on your plan only through its own [Codex](https://github.com/openai/codex) program, so an unchanged copy of it is part of the app, and makes the app more than twice as large. "Set up pictures" under "ChatGPT" starts it and opens its sign-in page. This is a second sign-in, next to the one above. Codex runs only while you sign in or wait for a picture. It has no access to commands or plugins, and Co Cam lets it connect to OpenAI only.
 

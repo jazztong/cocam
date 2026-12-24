@@ -163,14 +163,16 @@ private fun Picture(
     ) {
         preview()
         GuideOverlay(state.advice, state.rollDeg, Modifier.fillMaxSize(), figure = true)
-        state.advice?.let {
-            Text(
-                LocalResources.current.planText(it),
-                Modifier.align(Alignment.TopCenter).padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(8.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            state.advice?.let {
+                Text(LocalResources.current.planText(it), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            state.chatGpt?.let { ChatGptLine(it.status, onWhy = it::sayWhy) }
         }
         state.sample?.let {
             // Away from where the person should be, and below the name of the plan.
@@ -178,7 +180,7 @@ private fun Picture(
             val tall = it.picture.height > it.picture.width
             SampleThumb(
                 it,
-                Modifier.align(if (onRight) Alignment.TopEnd else Alignment.TopStart).padding(top = 40.dp, start = 8.dp, end = 8.dp)
+                Modifier.align(if (onRight) Alignment.TopEnd else Alignment.TopStart).padding(top = 56.dp, start = 8.dp, end = 8.dp)
                     .fillMaxWidth(if (tall) 0.28f else 0.36f).aspectRatio(it.picture.width.toFloat() / it.picture.height),
                 actions.onOpenSample,
             )

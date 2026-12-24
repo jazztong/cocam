@@ -41,6 +41,10 @@ class Pictures(
     var drawing by mutableStateOf(false)
         private set
 
+    /** Whether the last picture that was asked for is there. */
+    var made by mutableStateOf(false)
+        private set
+
     /** What went wrong last, for the user. */
     var problem by mutableStateOf<Int?>(null)
         private set
@@ -50,6 +54,7 @@ class Pictures(
         private set
 
     private val main = Handler(Looper.getMainLooper())
+    private val late = Runnable(::giveUp)
 
     fun setUp() {
         if (signingIn) return
@@ -78,15 +83,43 @@ class Pictures(
 
     fun remove() = work({}) { codex.signOut() }
 
-    /** @param onPicture called on the main thread */
-    fun draw(view: Bitmap?, wish: String, onPicture: (Bitmap) -> Unit) {
-        if (view == null || drawing || !ready) return
+    /** Announces a call of [draw], which needs a moment to get the view. */
+    fun begin() {
+        if (!ready || drawing) return
+        made = false
+        problem = null
+        detail = ""
         drawing = true
+        main.postDelayed(late, BEGIN_MS)
+    }
+
+    /** The view never came, as when the camera was closed. */
+    private fun giveUp() {
+        drawing = false
+        problem = R.string.pictures_no_view
+    }
+
+    /** The last picture is no longer shown. */
+    fun forget() {
+        made = false
+    }
+
+    /**
+     * Makes the picture that [begin] announced.
+     *
+     * @param onPicture called on the main thread
+     */
+    fun draw(view: Bitmap?, wish: String, onPicture: (Bitmap) -> Unit) {
+        if (view == null || !drawing) return
+        main.removeCallbacks(late)
         say(R.string.pictures_drawing)
         work({ drawing = false }) {
             val bytes = codex.draw(jpegOf(view), wish)
             val picture = decode(bytes) ?: throw CodexException(Trouble.NO_PICTURE, "${bytes.size} bytes")
-            main.post { onPicture(picture) }
+            main.post {
+                made = true
+                onPicture(picture)
+            }
         }
     }
 
@@ -131,6 +164,10 @@ class Pictures(
     }
 
     private fun say(text: Int) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        const val BEGIN_MS = 10_000L
+    }
 }
 
 /** Codex as it comes with the app. Android only runs programs that were installed with the app, as if they were libraries. */

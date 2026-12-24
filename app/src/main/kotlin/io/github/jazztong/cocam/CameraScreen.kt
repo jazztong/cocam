@@ -120,6 +120,7 @@ fun CameraScreen() {
         if (!thumbShown) {
             thumb = null
             made = null
+            chatGpt.pictures.forget()
             timing.forget()
         }
         while (thumbShown && sample == null) {
@@ -168,13 +169,13 @@ fun CameraScreen() {
                 chatGpt.ask(previewView.bitmap, session.guide) {
                     thumbShown = true
                     timing.forget()
-                    if (chatGpt.pictures.ready) scope.launch {
+                    if (chatGpt.pictures.drawing) scope.launch {
                         // The guide needs a few pictures to follow the new plan.
                         delay(PLAN_MS)
                         val now = session.advice ?: return@launch
                         made = null
                         chatGpt.pictures.draw(previewView.bitmap, wishFor(now)) {
-                            made = Sample(it, now)
+                            made = Sample(it, now, byChatGpt = true)
                             thumbShown = true
                         }
                     }

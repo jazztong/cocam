@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +35,7 @@ import androidx.core.graphics.scale
 import io.github.jazztong.cocam.coach.Advice
 
 /** @param advice what the picture is based on, for the words below it */
-class Sample(val picture: Bitmap, advice: Advice, val turn: Int = 0) {
+class Sample(val picture: Bitmap, advice: Advice, val turn: Int = 0, val byChatGpt: Boolean = false) {
     val advice = advice.withPerson ?: advice
 }
 
@@ -42,14 +43,22 @@ class Sample(val picture: Bitmap, advice: Advice, val turn: Int = 0) {
 @Composable
 fun SampleThumb(sample: Sample, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val name = stringResource(R.string.sample_thumb)
-    Image(
-        sample.picture.asImageBitmap(), name,
+    Box(
         // The guide turns the picture along with the phone.
         modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.sample_show), onClick = onOpen)
             .background(Color.White, RoundedCornerShape(8.dp)).padding(2.dp).clip(RoundedCornerShape(6.dp))
             .turned(-sample.turn),
-        contentScale = ContentScale.Crop,
-    )
+        Alignment.BottomCenter,
+    ) {
+        Image(sample.picture.asImageBitmap(), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (sample.byChatGpt) {
+            Text(
+                stringResource(R.string.chatgpt),
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).padding(vertical = 1.dp),
+                color = Good, fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 1,
+            )
+        }
+    }
 }
 
 /** The brightness of a picture in a few patches, enough to tell one view from another. */
@@ -88,6 +97,7 @@ fun SampleScreen(sample: Sample, onClose: () -> Unit) {
             Text(
                 resources.planText(sample.advice), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center,
             )
+            if (sample.byChatGpt) Text(stringResource(R.string.status_drew), color = Good, fontSize = 14.sp)
             sample.advice.tip?.let { Text(it, color = Color.LightGray, fontSize = 14.sp, textAlign = TextAlign.Center) }
             Text(stringResource(R.string.sample_close), color = Color.LightGray, fontSize = 13.sp)
         }

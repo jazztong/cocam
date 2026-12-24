@@ -84,6 +84,7 @@ class PicturesTest {
         instrumentation.runOnMainSync {
             pictures = Pictures(context, codex) { true }.also {
                 assertTrue(it.ready)
+                it.begin()
                 it.draw(createBitmap(600, 800), "a photo") { result ->
                     picture = result
                     done.countDown()
@@ -91,6 +92,7 @@ class PicturesTest {
             }
         }
         assertTrue("${pictures?.detail}", done.await(60, TimeUnit.SECONDS))
+        assertTrue(pictures?.made == true)
         assertEquals(300, picture?.width)
         assertEquals(Color.RED, picture?.get(10, 10))
         assertTrue("${openAi.asked}", openAi.asked.any { it.endsWith("/images/edits") })

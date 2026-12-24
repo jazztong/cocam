@@ -179,6 +179,27 @@ class ScreenTest {
     }
 
     @Test
+    fun saysWhatChatGptIsDoing() {
+        val photo = testPhoto()
+        val sample = Sample(photo, coachPhoto(detectPeople(photo), 0.75f, Shot.HALF_BODY), byChatGpt = true)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                it.setContent {
+                    CoCamTheme {
+                        FlowRow(Modifier.padding(top = 60.dp)) {
+                            ChatGptStatus.entries.forEach { status -> ChatGptLine(status, Modifier.padding(8.dp)) {} }
+                            SampleThumb(sample, Modifier.size(120.dp, 160.dp)) {}
+                        }
+                    }
+                }
+            }
+            assertNotNull(device.wait(Until.findObject(By.textStartsWith("ChatGPT is drawing… 3")), 20_000))
+            assertNotNull(device.findObject(By.text("ChatGPT failed · tap to see why")))
+            saveScreenshot("chatgpt_status")
+        }
+    }
+
+    @Test
     fun opensThePreview() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))

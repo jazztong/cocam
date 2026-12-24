@@ -255,7 +255,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                             // The guide needs a few pictures to follow the new plan.
                             thumbWanted = true
                             timing.forget()
-                            if (ChatGpt.get(this).pictures.ready) main.postDelayed(::drawPicture, SAMPLE, PLAN_MS)
+                            if (ChatGpt.get(this).pictures.drawing) main.postDelayed(::drawPicture, SAMPLE, PLAN_MS)
                         }
                     }
                 },
@@ -265,6 +265,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     timing.forget()
                     if (!thumbWanted) {
                         made = null
+                        ChatGpt.get(this).pictures.forget()
                         dropThumb()
                     }
                 },
@@ -342,7 +343,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 if (this.reader !== reader) return@draw
                 thumbWanted = true
                 dropThumb()
-                made = Sample(it, from.advice, from.turn)
+                made = Sample(it, from.advice, from.turn, byChatGpt = true)
             }
         }
     }

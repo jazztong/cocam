@@ -39,6 +39,27 @@ class ChatGpt private constructor(private val context: Context) {
     val useful get() = connected || pictures.ready
     val busy get() = asking || pictures.drawing
 
+    /** Why the last question failed, and whether it was answered. */
+    private var failure by mutableStateOf<Int?>(null)
+    private var advised by mutableStateOf(false)
+
+    val status
+        get() = when {
+            asking -> ChatGptStatus.LOOKING
+            pictures.drawing -> ChatGptStatus.DRAWING
+            pictures.made -> ChatGptStatus.DREW
+            pictures.problem != null || failure != null -> ChatGptStatus.FAILED
+            advised -> ChatGptStatus.ADVISED
+            pictures.ready -> ChatGptStatus.READY
+            connected -> ChatGptStatus.ADVICE_ONLY
+            else -> ChatGptStatus.OFF
+        }
+
+    /** Repeats why it failed. */
+    fun sayWhy() {
+        (pictures.problem ?: failure)?.let(::say)
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val account by lazy { Account(Web, SealedVault(context)) }
@@ -118,7 +139,10 @@ class ChatGpt private constructor(private val context: Context) {
      */
     fun ask(picture: Bitmap?, guide: Guide, onEnd: () -> Unit) {
         if (picture == null || busy) return
+        failure = null
+        advised = false
         if (!connected) {
+            pictures.begin()
             onEnd()
             return
         }
@@ -127,14 +151,18 @@ class ChatGpt private constructor(private val context: Context) {
         worker.execute {
             try {
                 guide.follow(adviser.plan(small(picture)), aim)
+                main.post { advised = true }
             } catch (e: CloudException) {
                 explain(e)
+                main.post { failure = textOf(e.problem) }
             } catch (e: IOException) {
                 Log.w(TAG, "No answer", e)
                 say(R.string.chatgpt_offline)
+                main.post { failure = R.string.chatgpt_offline }
             } finally {
                 main.post {
                     asking = false
+                    pictures.begin()
                     onEnd()
                 }
                 report()
@@ -153,16 +181,16 @@ class ChatGpt private constructor(private val context: Context) {
 
     private fun explain(e: CloudException) {
         Log.w(TAG, "ChatGPT: ${e.message}")
-        say(
-            when (e.problem) {
-                Problem.CANCELLED -> R.string.chatgpt_cancelled
-                Problem.SIGN_IN_FAILED -> R.string.chatgpt_sign_in_failed
-                Problem.SIGNED_OUT -> R.string.chatgpt_signed_out
-                Problem.NOT_ELIGIBLE -> R.string.chatgpt_not_eligible
-                Problem.LIMIT_REACHED -> R.string.chatgpt_limit
-                Problem.BUSY, Problem.BAD_ANSWER -> R.string.chatgpt_busy
-            },
-        )
+        say(textOf(e.problem))
+    }
+
+    private fun textOf(problem: Problem) = when (problem) {
+        Problem.CANCELLED -> R.string.chatgpt_cancelled
+        Problem.SIGN_IN_FAILED -> R.string.chatgpt_sign_in_failed
+        Problem.SIGNED_OUT -> R.string.chatgpt_signed_out
+        Problem.NOT_ELIGIBLE -> R.string.chatgpt_not_eligible
+        Problem.LIMIT_REACHED -> R.string.chatgpt_limit
+        Problem.BUSY, Problem.BAD_ANSWER -> R.string.chatgpt_busy
     }
 
     private fun say(text: Int) {

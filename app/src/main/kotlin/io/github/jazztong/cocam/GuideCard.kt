@@ -134,7 +134,7 @@ fun GuideCard(
                 Alignment.CenterVertically,
             ) {
                 icon()
-                CardText(advice, settings, Modifier.weight(1f), lines = 4)
+                CardText(advice, settings, chatGpt, Modifier.weight(1f), lines = 4)
                 PoseButton(advice, onNextPose)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     plan()
@@ -155,7 +155,7 @@ fun GuideCard(
                     icon()
                     PoseButton(advice, onNextPose)
                 }
-                CardText(advice, settings, Modifier.weight(1f).fillMaxWidth(), lines = 9)
+                CardText(advice, settings, chatGpt, Modifier.weight(1f).fillMaxWidth(), lines = 9)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     plan()
                     zoomed()
@@ -171,7 +171,7 @@ fun GuideCard(
 
 /** @param lines how many fit in all */
 @Composable
-private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifier, lines: Int) {
+private fun CardText(advice: Advice?, settings: CameraSettings, chatGpt: ChatGpt, modifier: Modifier, lines: Int) {
     val resources = LocalResources.current
     val text = advice?.let(resources::instruction) ?: stringResource(R.string.guide_searching)
     val onTap by rememberUpdatedState(settings.onTap)
@@ -182,6 +182,7 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
             fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
             maxLines = lines - 2, overflow = TextOverflow.Ellipsis, onTextLayout = { used = it.lineCount },
         )
+        ChatGptLine(chatGpt.status, onWhy = chatGpt::sayWhy)
         if (advice == null) return@Column
         Text(
             resources.settings(advice, settings.control),
@@ -190,11 +191,14 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
             color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        // A long instruction leaves no room for more.
+        val left = lines - used - 2
+        if (left < 1) return@Column
         val box = if (advice.framing != null && !advice.ready) stringResource(R.string.fill_with_box) else null
         (resources.detail(advice) ?: box ?: resources.planText(advice)).let {
             Text(
                 it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp,
-                maxLines = (lines - used - 1).coerceAtLeast(1), overflow = TextOverflow.Ellipsis,
+                maxLines = left, overflow = TextOverflow.Ellipsis,
             )
         }
     }
