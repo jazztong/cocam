@@ -109,7 +109,7 @@ jobs:
   # The newest pull request build, always at the same address, to try on a phone before merging.
   preview:
     if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
-    needs: build
+    needs: [build, device]
     runs-on: ubuntu-latest
     permissions:
       contents: write

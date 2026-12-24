@@ -566,6 +566,16 @@ class PlaceTest {
         assertNull(advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).withPerson)
     }
 
+    @Test fun `a crowd far away belongs to the place`() {
+        fun crowd(size: Float) = Frame(
+            0, 1.33f, focalOverHeight(23f, 1.33f), 0f, -14f,
+            faces = (0..3).map { Face(Box(0.2f + it * 0.1f, 0.6f, 0.2f + it * 0.1f + size, 0.6f + size)) },
+        )
+        assertEquals(Shot.VIEW, Coach().advise(crowd(0.03f)).shot)
+        assertEquals(Shot.GROUP, Coach().advise(crowd(0.06f)).shot)
+        assertEquals("when asked for", Shot.GROUP, Coach().advise(crowd(0.03f), Shot.GROUP).shot)
+    }
+
     @Test fun `a person who walks in is coached`() {
         val person = Body(Pt(0.5f, 0.3f), Pt(0.5f, 0.36f), 0.1f, Pt(0.5f, 0.5f), Pt(0.5f, 0.8f))
         val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body = person)

@@ -33,8 +33,10 @@ class Coach {
      */
     fun advise(frame: Frame, shot: Shot = Shot.AUTO, plan: Plan = Plan(), poseTurn: Int = 0): Advice {
         if (shot == Shot.VIEW) return view(frame, plan)
-        val group = groupIn(frame.faces, shot)
-        val person = if (group == null && shot != Shot.GROUP) smooth(frame) else null
+        // People far away belong to the place, unless a shot of people was asked for.
+        val near = if (shot == Shot.AUTO) frame.copy(faces = frame.faces.filter { it.box.height >= PASSER_BY }) else frame
+        val group = groupIn(near.faces, shot)
+        val person = if (group == null && shot != Shot.GROUP) smooth(near) else null
         if (group == null && person == null) {
             if (shot != Shot.AUTO) return invite(frame, shot, plan, poseTurn)
             val place = view(frame, plan)
@@ -426,6 +428,9 @@ class Coach {
         private const val STEP_M = 0.7f
         private const val HALF_WIDTH = 0.55f
         private const val GROUP_Y = 0.34f
+
+        /** The height of a face, half of what it should be in the smallest picture of a group. */
+        private const val PASSER_BY = 0.04f
 
         // Average adult proportions. Everything but the two lengths in metres is in torso lengths.
         private const val TORSO_M = 0.49f
