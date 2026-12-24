@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,8 +28,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :coach:test :cloud:test :app:lintControlRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
       - run: |
-          cp app/build/outputs/apk/plain/release/app-plain-release.apk cocam.apk
-          cp app/build/outputs/apk/control/release/app-control-release.apk cocam-control.apk
+          cp app/build/outputs/apk/plain/release/app-plain-release.apk "cocam-$VERSION.apk"
+          cp app/build/outputs/apk/control/release/app-control-release.apk "cocam-control-$VERSION.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: cocam-apk
@@ -104,11 +107,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: cocam-apk
-      - run: gh release create "v0.1.${{ github.run_number }}" cocam.apk cocam-control.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+      - run: gh release create "v$VERSION" cocam*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The newest pull request build, always at the same address, to try on a phone before merging.
+  # The newest pull request build, always on the same page, to try on a phone before merging.
   preview:
     if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
     needs: [build, device]
@@ -118,7 +121,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      NOTES: Test build of pull request ${{ github.event.number }} at ${{ github.event.pull_request.head.sha }}.
+      NOTES: Test build 0.1.${{ github.run_number }} of pull request ${{ github.event.number }} at ${{ github.event.pull_request.head.sha }}.
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -126,4 +129,7 @@ jobs:
       - run: |
           gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --title Preview --notes "$NOTES"
           gh release edit preview --notes "$NOTES"
-          gh release upload preview cocam.apk cocam-control.apk --clobber
+          gh release upload preview cocam*.apk --clobber
+          # Only the newest build stays, now that every one has a name of its own.
+          gh release view preview --json assets --jq '.assets[].name' | grep -vF -- "-$VERSION.apk" |
+            xargs -r -n 1 gh release delete-asset preview --yes

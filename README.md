@@ -6,7 +6,7 @@ Point it at a place. It recognises the kind of scene, decides how to frame the s
 
 **Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time. It works with the phone held upright or sideways. A box marks the best framing; move until it fills the picture.
 
-The `cocam-control.apk` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. The line with the mode on the guide shows whether it is on, and tapping it opens the setting. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
+The `cocam-control` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. The line with the mode on the guide shows whether it is on, and tapping it opens the setting. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 
@@ -80,9 +80,9 @@ Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while 
 
 ## Install
 
-On the phone, open the [latest release](https://github.com/jazztong/cocam/releases/latest), download `cocam.apk` and open it. Allow installs from that source when asked.
+On the phone, open the [latest release](https://github.com/jazztong/cocam/releases/latest), download `cocam-` with the version, such as `cocam-0.1.25.apk`, and open it. Allow installs from that source when asked.
 
-`cocam-control.apk` is the same app with camera control. Google Play Protect blocks downloaded apps that ask for Accessibility access [in some countries](https://developers.google.com/android/play-protect/warning-dev-guidance). Each installs over the other, so you can switch.
+`cocam-control-` with the version is the same app with camera control. Google Play Protect blocks downloaded apps that ask for Accessibility access [in some countries](https://developers.google.com/android/play-protect/warning-dev-guidance). Each installs over the other, so you can switch.
 
 The APK is signed with the debug key in this repository, so anyone can sign an update to it. Only install builds from here, and use a private key before publishing to a store.
 
