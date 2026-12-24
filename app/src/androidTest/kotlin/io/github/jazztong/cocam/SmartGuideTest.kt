@@ -3,6 +3,7 @@ package io.github.jazztong.cocam
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Paint
+import androidx.annotation.RequiresApi
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,10 +25,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,6 +57,26 @@ class SmartGuideTest {
     @After
     fun stop() = GuideService.stop(instrumentation.targetContext)
 
+    private var cardTexts = emptyList<String>()
+
+    /** The card redraws all the time, so the screen is never idle and remembered texts go stale. */
+    @RequiresApi(34)
+    private fun cardSays(start: String, seconds: Int): Boolean {
+        Configurator.getInstance().waitForIdleTimeout = 200
+        val end = System.currentTimeMillis() + seconds * 1000
+        while (true) {
+            instrumentation.uiAutomation.clearCache()
+            cardTexts = try {
+                device.findObjects(By.pkg(app)).mapNotNull { it.text }
+            } catch (_: StaleObjectException) {
+                emptyList()
+            }
+            if (cardTexts.any { it.startsWith(start) }) return true
+            if (System.currentTimeMillis() > end) return false
+            Thread.sleep(300)
+        }
+    }
+
     @Test
     fun guidesOverAnotherCamera() {
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -71,17 +93,19 @@ class SmartGuideTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent { CameraLike(photo) } }
             // Her face fills the picture at 1x, which is too close.
-            val zoom = device.wait(Until.findObject(By.text("Zoom in to 2×").pkg(app)), 30_000)
+            val zoom = cardSays("Zoom in to 2×", 30)
             saveScreenshot("guide_over_person")
-            assertNotNull("coaches on the person on screen", zoom)
+            assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
             device.findObject(By.descStartsWith("Zoom 1×")).click()
-            val step = device.wait(Until.findObject(By.textStartsWith("Take ").pkg(app)), 10_000)
-            assertNotNull("follows the zoom", step)
+            assertTrue("follows the zoom, but says $cardTexts", cardSays("Take ", 10))
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }
-            assertNotNull("invites", device.wait(Until.findObject(By.text("Ask them to stand here").pkg(app)), 10_000))
+            assertTrue("invites, but says $cardTexts", cardSays("Ask them to stand here", 10))
             // The outline itself must never be taken for a person.
-            assertFalse(device.wait(Until.gone(By.text("Ask them to stand here").pkg(app)), 8_000))
+            repeat(8) {
+                Thread.sleep(1_000)
+                assertTrue("still invites, but says $cardTexts", cardSays("Ask them to stand here", 0))
+            }
             saveScreenshot("guide_over_empty")
             device.findObject(By.desc("Stop guide")).click()
             assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))

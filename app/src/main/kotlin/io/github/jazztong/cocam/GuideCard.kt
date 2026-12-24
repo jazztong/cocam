@@ -109,7 +109,7 @@ fun GuideCard(
                 Alignment.Center,
             ) {
                 if (pose != null) PoseFigure(pose, Modifier.fillMaxSize())
-                else Text(stringResource(R.string.pose_natural), color = Color.White, fontSize = 9.sp)
+                else Text(stringResource(R.string.pose_natural), color = Color.White, fontSize = 12.sp)
             }
             val shotName = stringResource(shot.label)
             // ChatGPT chooses the shot itself, and there is no room for both.

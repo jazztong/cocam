@@ -28,8 +28,8 @@ internal const val HEAD = 0.64f
 fun TargetFigure(advice: Advice, modifier: Modifier = Modifier) {
     val target = advice.target ?: return
     val pose = advice.pose ?: return
-    // Faded as a whole, so overlapping limbs do not show through each other.
-    Canvas(modifier.graphicsLayer(alpha = 0.6f)) {
+    // Fainter once someone is there, so their face stays clear. Faded as a whole, so overlapping limbs do not show through each other.
+    Canvas(modifier.graphicsLayer(alpha = if (advice.subject == null) 0.6f else 0.45f)) {
         val torso = target.height / Coach.spanInTorsos(advice.shot) * size.height
         clipRect(bottom = target.bottom * size.height) {
             figure(pose, Offset(target.centerX * size.width, target.top * size.height + torso * HEAD), torso)
