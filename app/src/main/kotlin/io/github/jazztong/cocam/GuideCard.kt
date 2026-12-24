@@ -65,6 +65,8 @@ fun GuideCard(
     onShot: (Shot) -> Unit,
     onZoom: (Float) -> Unit,
     onNextPose: () -> Unit,
+    chatGpt: ChatGpt,
+    onAsk: () -> Unit,
     onDrag: (Float) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -108,8 +110,13 @@ fun GuideCard(
                 else Text(stringResource(R.string.pose_natural), color = Color.White, fontSize = 9.sp)
             }
             val shotName = stringResource(shot.label)
-            CardButton(shotName, stringResource(R.string.guide_shot, shotName)) {
-                onShot(SHOT_CHOICES[(SHOT_CHOICES.indexOf(shot) + 1) % SHOT_CHOICES.size])
+            // ChatGPT chooses the shot itself, and there is no room for both.
+            if (chatGpt.connected) {
+                CardButton(if (chatGpt.asking) "…" else "AI", stringResource(R.string.chatgpt_ask), onAsk)
+            } else {
+                CardButton(shotName, stringResource(R.string.guide_shot, shotName)) {
+                    onShot(SHOT_CHOICES[(SHOT_CHOICES.indexOf(shot) + 1) % SHOT_CHOICES.size])
+                }
             }
             CardButton("${zoomLabel(zoom)}×", stringResource(R.string.guide_zoom, zoomLabel(zoom))) {
                 onZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.size])

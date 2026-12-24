@@ -99,6 +99,28 @@
     <string name="guide_zoom">Zoom %1$s×, tap to change</string>
     <string name="guide_shot">Shot type %1$s, tap to change</string>
 
+    <string name="chatgpt">ChatGPT</string>
+    <string name="chatgpt_connect">Connect ChatGPT</string>
+    <string name="chatgpt_continue">Continue with ChatGPT</string>
+    <string name="chatgpt_explain">Let ChatGPT look at the scene and plan the shot: where the person stands, the framing and the pose.\n\nYou sign in in your browser, and it uses your own ChatGPT plan. A picture is sent to OpenAI only when you tap “Ask ChatGPT”. Everything else stays on this phone.</string>
+    <string name="chatgpt_using">You\'re using your ChatGPT plan. See how much under Settings, Usage in ChatGPT.\n\nA picture is sent to OpenAI only when you tap “Ask ChatGPT”.</string>
+    <string name="chatgpt_disconnect">Disconnect</string>
+    <string name="chatgpt_close">Close</string>
+    <string name="chatgpt_ask">Ask ChatGPT</string>
+    <string name="chatgpt_asking">Asking…</string>
+    <string name="chatgpt_waiting">Waiting for you to sign in to ChatGPT</string>
+    <string name="chatgpt_connected">ChatGPT is connected</string>
+    <string name="chatgpt_cancelled">ChatGPT was not connected</string>
+    <string name="chatgpt_sign_in_failed">Signing in did not work. Please try again.</string>
+    <string name="chatgpt_signed_out">ChatGPT signed you out. Please connect it again.</string>
+    <string name="chatgpt_not_eligible">Your ChatGPT plan can\'t be used in other apps. It may need Plus or Pro.</string>
+    <string name="chatgpt_limit">Your ChatGPT plan has reached its limit for now</string>
+    <string name="chatgpt_busy">ChatGPT gave no usable answer. Try again.</string>
+    <string name="chatgpt_offline">No connection to ChatGPT</string>
+    <string name="chatgpt_no_browser">No browser was found</string>
+    <string name="chatgpt_page">You can go back to Co Cam now.</string>
+    <string name="chatgpt_open_app">Open Co Cam</string>
+
     <string name="take_photo">Take photo</string>
     <string name="open_photo">Open last photo</string>
 </resources>

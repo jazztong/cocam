@@ -40,9 +40,15 @@ These are common portrait conventions written as rules in `Director.kt` and `Pos
 
 Two or more faces of similar size are framed as a group. "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 
+## ChatGPT, optional
+
+"Connect ChatGPT" signs you in through your browser with [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and uses your own plan, so no API key is needed. "Ask ChatGPT" then sends one small copy of the picture and gets back a plan: the framing, where to stand, the poses and a tip. The live guidance towards that plan still runs on the phone. OpenAI decides which plans can be used this way.
+
 ## Privacy
 
-Pictures are analysed on the phone and saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing. The app never uploads pictures. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
+Without ChatGPT, everything runs on the phone. With it, a picture goes to OpenAI only when you tap "Ask ChatGPT". The sign-in is stored encrypted on the phone and "Disconnect" removes it.
+
+Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
 
 ## Install
 
@@ -53,11 +59,11 @@ The APK is signed with the debug key in this repository, so anyone can sign an u
 ## Build
 
 ```sh
-./gradlew :coach:test               # coaching rules, no device needed
+./gradlew :coach:test :cloud:test   # coaching rules and ChatGPT, no device needed
 ./gradlew :app:assembleRelease      # APK
 ./gradlew :app:connectedAndroidTest # detection and screens, on a device or emulator
 ```
 
-`coach/` holds the coaching rules in plain Kotlin. `app/` holds the camera, detection and screens.
+`coach/` holds the coaching rules and `cloud/` the ChatGPT connection, both in plain Kotlin. `app/` holds the camera, detection and screens.
 
 The test photo is NASA's portrait of Eileen Collins, in the public domain.

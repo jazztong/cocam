@@ -69,6 +69,7 @@ fun CameraScreen() {
         session.takePhoto(previewView.bitmap)
     }
 
+    val chatGpt = remember { ChatGpt.get(context) }
     val startGuide = rememberGuideStarter()
     val advice = session.advice
     val move = advice?.instruction?.move
@@ -114,6 +115,7 @@ fun CameraScreen() {
             thumbnail = session.thumbnail,
             saving = session.saving,
             notice = session.notice,
+            chatGpt = chatGpt,
         ),
         actions = CameraActions(
             onShot = {
@@ -126,6 +128,10 @@ fun CameraScreen() {
             onAutoShutter = { autoShutter = it },
             onShutter = shoot,
             onSmartGuide = startGuide,
+            onAskChatGpt = {
+                shot = Shot.AUTO
+                chatGpt.ask(previewView.bitmap, session.guide)
+            },
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },

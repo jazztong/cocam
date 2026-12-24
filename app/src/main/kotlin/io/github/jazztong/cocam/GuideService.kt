@@ -154,6 +154,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     reader?.zoom = it
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
+                chatGpt = ChatGpt.get(this),
+                onAsk = { reader?.let { ChatGpt.get(this).ask(it.picture, it.guide) } },
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
                     cardParams.y = (cardParams.y + dy).coerceIn(0f, lowest).roundToInt()

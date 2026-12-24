@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :coach:test :app:lintRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
+      - run: ./gradlew :coach:test :cloud:test :app:lintRelease :app:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk cocam.apk
       - uses: actions/upload-artifact@v7
         with:

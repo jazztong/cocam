@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "cocam"
-include(":app", ":coach")
+include(":app", ":cloud", ":coach")

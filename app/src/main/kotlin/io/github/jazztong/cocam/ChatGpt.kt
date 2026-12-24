@@ -1,0 +1,160 @@
+package io.github.jazztong.cocam
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
+import io.github.jazztong.cocam.cloud.Account
+import io.github.jazztong.cocam.cloud.Adviser
+import io.github.jazztong.cocam.cloud.CloudException
+import io.github.jazztong.cocam.cloud.Loopback
+import io.github.jazztong.cocam.cloud.Problem
+import io.github.jazztong.cocam.cloud.Web
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** The user's ChatGPT, if they connect it. Pictures leave the phone only through [ask]. Call from the main thread. */
+class ChatGpt private constructor(private val context: Context) {
+    var connected by mutableStateOf(false)
+        private set
+    var asking by mutableStateOf(false)
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private val account by lazy { Account(Web, SealedVault(context)) }
+    private val adviser by lazy { Adviser(Web, account) }
+    private var waiting: Loopback? = null
+
+    init {
+        worker.execute { report() }
+    }
+
+    /** Opens the browser to sign in. Signing in again starts over. */
+    fun connect() {
+        waiting?.close()
+        Thread {
+            var mine: Loopback? = null
+            try {
+                val loopback = Loopback(page()).also { mine = it }
+                main.post { waiting = loopback }
+                val pending = account.begin(loopback.redirectUri)
+                main.post { openBrowser(pending.url) }
+                val answer = loopback.await(pending)
+                account.finish(pending, answer)
+                adviser.forgetModel()
+                say(R.string.chatgpt_connected)
+            } catch (e: CloudException) {
+                explain(e)
+            } catch (e: IOException) {
+                // Closed by a newer attempt, or no connection.
+                Log.w(TAG, "Sign-in ended", e)
+                main.post { if (mine === waiting) say(R.string.chatgpt_offline) }
+            } finally {
+                mine?.close()
+                main.post {
+                    if (mine === waiting) context.stopService(Intent(context, SignInService::class.java))
+                }
+                report()
+            }
+        }.start()
+    }
+
+    /** What the browser shows at the end. It tries to come back here by itself. */
+    private fun page() = """
+        <!doctype html><meta name="viewport" content="width=device-width"><title>Co Cam</title>
+        <body style="font:20px sans-serif;text-align:center;padding:20vh 24px">
+        <p>${context.getString(R.string.chatgpt_page)}</p>
+        <p><a href="cocam://back">${context.getString(R.string.chatgpt_open_app)}</a></p>
+        <script>location = "cocam://back"</script>
+    """.trimIndent()
+
+    private fun openBrowser(url: String) {
+        // Keeps this app awake behind the browser, so that it can hear the answer.
+        context.startForegroundService(Intent(context, SignInService::class.java))
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            say(R.string.chatgpt_no_browser)
+            waiting?.close()
+        }
+    }
+
+    fun disconnect() = worker.execute {
+        try {
+            account.signOut()
+        } catch (e: IOException) {
+            Log.w(TAG, "Not revoked", e)
+        }
+        report()
+    }
+
+    /** Sends one small copy of the picture and lets the answer lead the guide. */
+    fun ask(picture: Bitmap?, guide: Guide) {
+        if (picture == null || asking) return
+        asking = true
+        worker.execute {
+            try {
+                guide.follow(adviser.plan(small(picture)))
+            } catch (e: CloudException) {
+                explain(e)
+            } catch (e: IOException) {
+                Log.w(TAG, "No answer", e)
+                say(R.string.chatgpt_offline)
+            } finally {
+                main.post { asking = false }
+                report()
+            }
+        }
+    }
+
+    private fun small(picture: Bitmap): ByteArray {
+        val scale = LONG_SIDE.toFloat() / max(picture.width, picture.height)
+        val copy = if (scale >= 1) picture
+        else picture.scale((picture.width * scale).roundToInt(), (picture.height * scale).roundToInt())
+        return ByteArrayOutputStream().also { copy.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    }
+
+    private fun report() {
+        val now = account.connected
+        main.post { connected = now }
+    }
+
+    private fun explain(e: CloudException) {
+        Log.w(TAG, "ChatGPT: ${e.message}")
+        say(
+            when (e.problem) {
+                Problem.CANCELLED -> R.string.chatgpt_cancelled
+                Problem.SIGN_IN_FAILED -> R.string.chatgpt_sign_in_failed
+                Problem.SIGNED_OUT -> R.string.chatgpt_signed_out
+                Problem.NOT_ELIGIBLE -> R.string.chatgpt_not_eligible
+                Problem.LIMIT_REACHED -> R.string.chatgpt_limit
+                Problem.BUSY, Problem.BAD_ANSWER -> R.string.chatgpt_busy
+            },
+        )
+    }
+
+    private fun say(text: Int) {
+        main.post { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
+    }
+
+    companion object {
+        private const val TAG = "CoCam"
+        private const val LONG_SIDE = 1024
+        private var instance: ChatGpt? = null
+
+        fun get(context: Context) = instance ?: ChatGpt(context.applicationContext).also { instance = it }
+    }
+}
