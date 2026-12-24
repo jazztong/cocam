@@ -1,0 +1,30 @@
+loaded in 19s, on 2 threads
+text_encoder: 2127.5M parameters
+unet: 390.0M parameters
+vae: 2.4M parameters
+1_full beach_person: 136s, reading 16.1s, drawing 108.6s
+1_full sunset_person: 130s, reading 15.5s, drawing 103.9s
+1_full path_person: 137s, reading 15.8s, drawing 110.0s
+1_full suit_pose: 136s, reading 15.7s, drawing 109.1s
+1_full sofa_closer: 133s, reading 15.9s, drawing 106.5s
+1_full square_sunset: 135s, reading 15.4s, drawing 108.0s
+text encoder at 4 bits: 914 MB, its eyes at 8 bits: 406 MB
+unet at 8 bits: 390 MB
+2_small beach_person: 136s, reading 15.4s, drawing 108.8s
+2_small sunset_person: 135s, reading 15.6s, drawing 108.4s
+2_small path_person: 136s, reading 15.6s, drawing 108.9s
+2_small suit_pose: 134s, reading 15.3s, drawing 107.4s
+2_small sofa_closer: 134s, reading 15.6s, drawing 107.4s
+2_small square_sunset: 134s, reading 15.7s, drawing 107.0s
+3_small_512 beach_person: 40s, reading 15.8s, drawing 21.3s
+3_small_512 sunset_person: 39s, reading 15.7s, drawing 21.0s
+3_small_512 path_person: 39s, reading 15.5s, drawing 21.0s
+3_small_512 suit_pose: 39s, reading 15.4s, drawing 21.0s
+3_small_512 sofa_closer: 39s, reading 15.6s, drawing 20.8s
+3_small_512 square_sunset: 39s, reading 15.7s, drawing 21.1s
+4_no_reader beach_person: 134s, reading 15.9s, drawing 107.4s
+4_no_reader sunset_person: 135s, reading 15.7s, drawing 107.9s
+4_no_reader path_person: 134s, reading 15.6s, drawing 107.0s
+4_no_reader suit_pose: 135s, reading 15.6s, drawing 107.9s
+4_no_reader sofa_closer: 134s, reading 15.7s, drawing 107.3s
+4_no_reader square_sunset: 134s, reading 15.5s, drawing 107.3s
