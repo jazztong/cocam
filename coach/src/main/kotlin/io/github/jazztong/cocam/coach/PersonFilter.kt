@@ -24,22 +24,26 @@ class PersonFilter {
         if (face == null && !followed) return null
         last = body
         lastMs = timeMs
-        return if (face != null && hasInventedLegs(body, face)) withoutLegs(body) else body
+        return if (face == null) body else withoutInventedLegs(body, face.box.height)
     }
 
     /** When a picture ends at the waist, the detector may squeeze hips and legs into it all the same. */
-    private fun hasInventedLegs(body: Body, face: Face): Boolean {
-        val hip = body.hip ?: return false
-        return hip.y - body.shoulder.y < face.box.height * TORSO_IN_FACES * 0.6f
-    }
-
-    private fun withoutLegs(body: Body): Body {
-        fun Side.cut() = copy(hip = null, knee = null, ankle = null)
-        return body.copy(hip = null, ankle = null, left = body.left?.cut(), right = body.right?.cut())
+    private fun withoutInventedLegs(body: Body, faceHeight: Float): Body {
+        fun Pt.ifReal(faces: Float) = takeIf { y - body.shoulder.y > faceHeight * faces }
+        fun Side.checked() =
+            copy(hip = hip?.ifReal(HIP), knee = knee?.ifReal(KNEE), ankle = ankle?.ifReal(ANKLE))
+        return body.copy(
+            hip = body.hip?.ifReal(HIP), ankle = body.ankle?.ifReal(ANKLE),
+            left = body.left?.checked(), right = body.right?.checked(),
+        )
     }
 
     private companion object {
         const val FOLLOW_MS = 700L
-        const val TORSO_IN_FACES = 2.45f
+
+        // How far below the shoulders each must at least be, in face heights. Sitting people come close.
+        const val HIP = 1.4f
+        const val KNEE = 2.2f
+        const val ANKLE = 3.3f
     }
 }

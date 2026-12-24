@@ -410,6 +410,10 @@ class PersonFilterTest {
         val large = Face(Box(0.35f, 0.15f, 0.65f, 0.45f))
         assertNull(PersonFilter().check(body(0.5f), listOf(large), 0)!!.hip)
         assertTrue(PersonFilter().check(body(0.5f), listOf(face(0.5f)), 0)!!.hip != null)
+        // Hips where they should be, but no room for legs below them.
+        val halfBody = Body(Pt(0.5f, 0.3f), Pt(0.5f, 0.45f), 0.3f, Pt(0.5f, 0.85f), Pt(0.5f, 0.97f))
+        val seen = PersonFilter().check(halfBody, listOf(Face(Box(0.4f, 0.2f, 0.6f, 0.42f))), 0)!!
+        assertTrue(seen.hip != null && seen.ankle == null)
     }
 
     @Test fun `someone who turns away stays a person`() {
