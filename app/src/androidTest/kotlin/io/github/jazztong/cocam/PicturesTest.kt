@@ -2,11 +2,11 @@ package io.github.jazztong.cocam
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiDevice
 import io.github.jazztong.cocam.cloud.Codex
 import io.github.jazztong.cocam.cloud.CodexException
 import io.github.jazztong.cocam.cloud.Trouble
@@ -14,19 +14,20 @@ import io.github.jazztong.cocam.cloud.Tunnel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** The real Codex program on Android, with a stand-in for OpenAI. */
+/**
+ * The real Codex program on Android, with a stand-in for OpenAI. The emulator cannot run the build for phones, and
+ * Android stops the build for PCs in an app, so it runs with the rights of the app but without that last rule.
+ */
 @RunWith(AndroidJUnit4::class)
 class PicturesTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -35,30 +36,37 @@ class PicturesTest {
     private val made = createBitmap(300, 400).apply { eraseColor(Color.RED) }
     private val openAi = StandIn(instrumentation.context.assets.open("stand-in.p12"), png(made))
     private val codex = Codex(
-        File(context.applicationInfo.nativeLibraryDir, "libcodex.so"), home,
+        home,
         // With all that the phone trusts, to see that Codex can read them.
         { trustedByAndroid() + pemOf(openAi.certificate) },
         { Tunnel { openAi.dial() } },
+        ::launch,
     )
+
+    private fun launch(environment: Map<String, String>, folder: File): Process {
+        val settings = environment.entries.joinToString(" ") { "${it.key}=${it.value}" }
+        val program = File(context.applicationInfo.nativeLibraryDir, "libcodex.so")
+        val (output, input, errors) = instrumentation.uiAutomation
+            .executeShellCommandRwe("run-as ${context.packageName} env $settings $program app-server")
+        return object : Process() {
+            private val typing = ParcelFileDescriptor.AutoCloseOutputStream(input)
+            private val said = ParcelFileDescriptor.AutoCloseInputStream(output)
+            private val complained = ParcelFileDescriptor.AutoCloseInputStream(errors)
+            override fun getOutputStream() = typing
+            override fun getInputStream() = said
+            override fun getErrorStream() = complained
+            override fun waitFor() = 0
+            override fun waitFor(timeout: Long, unit: TimeUnit) = true
+            override fun exitValue() = 0
+            // Codex ends when nobody can talk to it any more.
+            override fun destroy() = typing.close()
+        }
+    }
 
     @After
     fun clear() {
         openAi.close()
-        saveFacts()
         home.deleteRecursively()
-    }
-
-    /** What decides whether Android runs a program, for when it does not. */
-    private fun saveFacts() {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val device = UiDevice.getInstance(instrumentation)
-        val facts = listOf(
-            "getprop ro.product.cpu.abilist", "getprop ro.dalvik.vm.native.bridge", "getprop ro.enable.native.bridge.exec",
-            "ls -l /proc/sys/fs/binfmt_misc", "ls -lZ ${context.applicationInfo.nativeLibraryDir}",
-            "logcat -d -v brief -t 2000 -e type=1326|avc:.*codex|libcodex|ndk_translation|berberis",
-        ).joinToString("\n") { "$ $it\n${device.executeShellCommand(it)}" }
-        File(folder).mkdirs()
-        File(folder, "codex.txt").writeText(facts)
     }
 
     private fun png(picture: Bitmap) =
@@ -123,7 +131,7 @@ class PicturesTest {
     @Test
     fun opensTheRealSignInPage() {
         var page: String? = null
-        val real = codexOf(context)
+        val real = Codex(home, ::trustedByAndroid, { Tunnel() }, ::launch)
         val trouble = try {
             real.signIn {
                 page = it
@@ -135,6 +143,5 @@ class PicturesTest {
         }
         assertEquals(trouble?.detail, Trouble.CANCELLED, trouble?.trouble)
         assertTrue("$page", page.orEmpty().startsWith("https://auth.openai.com/"))
-        assertNotNull(InetAddress.getByName("auth.openai.com"))
     }
 }

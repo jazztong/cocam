@@ -109,19 +109,30 @@ abstract class PackCodex @Inject constructor(
 
 val codexVersion = "0.180.0"
 
-val downloadCodex = tasks.register<DownloadCodex>("downloadCodex") {
-    address = "https://registry.npmjs.org/@openai/codex/-/codex-$codexVersion-linux-arm64.tgz"
-    sha512 = "8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA=="
-    archive = layout.buildDirectory.file("codex/$codexVersion.tgz")
+fun codex(abi: String, platform: String, hash: String) = abi to tasks.register<DownloadCodex>("downloadCodex-$platform") {
+    address = "https://registry.npmjs.org/@openai/codex/-/codex-$codexVersion-$platform.tgz"
+    sha512 = hash
+    archive = layout.buildDirectory.file("codex/$codexVersion-$platform.tgz")
 }
+
+val phoneCodex = codex(
+    "arm64-v8a", "linux-arm64", "8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA==",
+)
+
+/**
+ * For the emulator that runs the device tests. Only the tests can start it, because Android stops it in an app:
+ * the build for PCs asks the system for things in an old way that apps may not use. The one for phones does not.
+ */
+val emulatorCodex = codex(
+    "x86_64", "linux-x64", "J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg==",
+)
 
 androidComponents {
     onVariants { variant ->
+        val (platform, download) = if (variant.buildType == "release") phoneCodex else emulatorCodex
         val pack = tasks.register<PackCodex>("pack${variant.name.replaceFirstChar(Char::uppercase)}Codex") {
-            archive = downloadCodex.flatMap { it.archive }
-            // An emulator on a PC gets the program for phones too, and translates it. Android stops the one for PCs in an app,
-            // because it asks the system for things in an old way that apps may not use.
-            abi = if (variant.buildType == "release") "arm64-v8a" else "x86_64"
+            archive = download.flatMap { it.archive }
+            abi = platform
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(pack, PackCodex::libraries)
     }
