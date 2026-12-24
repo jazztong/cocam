@@ -2,6 +2,7 @@ package io.github.jazztong.cocam
 
 import android.content.res.Resources
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.CameraMode
 import io.github.jazztong.cocam.coach.Check
 import io.github.jazztong.cocam.coach.LightTip
 import io.github.jazztong.cocam.coach.Move
@@ -68,6 +69,19 @@ val Posture.label
         Posture.ANKLES_CROSSED -> R.string.posture_ankles
         Posture.HAND_TO_CHIN -> R.string.posture_chin
     }
+
+/** What to choose in the phone's own camera, such as "Set PORTRAIT, 2×". */
+fun Resources.settings(advice: Advice): String {
+    val mode = getString(
+        when (advice.mode) {
+            CameraMode.PHOTO -> R.string.mode_photo
+            CameraMode.PORTRAIT -> R.string.mode_portrait
+            CameraMode.NIGHT -> R.string.mode_night
+        },
+    )
+    return advice.zoom?.let { getString(R.string.camera_set_zoom, mode, zoomLabel(it)) }
+        ?: getString(R.string.camera_set, mode)
+}
 
 /** A second, quieter line: bad light first, then the reason for the move, a pose to suggest or ChatGPT's tip. */
 fun Resources.detail(advice: Advice): String? {

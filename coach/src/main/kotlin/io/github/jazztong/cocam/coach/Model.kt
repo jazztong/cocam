@@ -83,6 +83,9 @@ enum class Move {
     SHOOT,
 }
 
+/** The modes that phone cameras offer under these names. */
+enum class CameraMode { PHOTO, PORTRAIT, NIGHT }
+
 enum class LightTip { BACKLIT, TOO_DARK }
 
 /**
@@ -102,6 +105,37 @@ data class Advice(
     val pose: PoseMatch? = null,
     val posture: Posture? = null,
     val tip: String? = null,
+    /** The zoom to shoot at, null when it does not matter. */
+    val zoom: Float? = null,
 ) {
+    /** Portrait mode blurs the background, which is only welcome when the picture is about the person. */
+    val mode
+        get() = when {
+            lightTip == LightTip.TOO_DARK -> CameraMode.NIGHT
+            shot == Shot.HALF_BODY || shot == Shot.CLOSE_UP -> CameraMode.PORTRAIT
+            else -> CameraMode.PHOTO
+        }
+
     val ready get() = instruction.move == Move.SHOOT
+
+    /**
+     * The best picture, as a part of the one on screen: once it fills the screen, the person is where they should be.
+     * It reaches past the edges when the photographer is too close.
+     */
+    val framing: Box?
+        get() {
+            if (subject == null || target == null) return null
+            val scale = subject.height / target.height
+            val left = subject.centerX - target.centerX * scale
+            val top = subject.top - target.top * scale
+            return Box(left, top, left + scale, top + scale)
+        }
+
+    /** The way to turn, whatever else is wrong. */
+    val sideways: Move?
+        get() {
+            if (subject == null || target == null) return null
+            val dx = subject.centerX - target.centerX
+            return if (dx > 0.08f) Move.AIM_RIGHT else if (dx < -0.08f) Move.AIM_LEFT else null
+        }
 }

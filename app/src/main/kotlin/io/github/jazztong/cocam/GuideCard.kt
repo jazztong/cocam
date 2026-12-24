@@ -158,12 +158,18 @@ private fun CardText(advice: Advice?, modifier: Modifier, lines: Int) {
         Text(
             text, color = if (advice?.ready == true) Good else Adjust,
             fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
-            maxLines = lines - 1, overflow = TextOverflow.Ellipsis, onTextLayout = { used = it.lineCount },
+            maxLines = lines - 2, overflow = TextOverflow.Ellipsis, onTextLayout = { used = it.lineCount },
         )
-        advice?.let { resources.detail(it) ?: resources.planText(it) }?.let {
+        if (advice == null) return@Column
+        Text(
+            resources.settings(advice), color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val box = if (advice.framing != null && !advice.ready) stringResource(R.string.fill_with_box) else null
+        (resources.detail(advice) ?: box ?: resources.planText(advice)).let {
             Text(
                 it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp,
-                maxLines = (lines - used).coerceAtLeast(1), overflow = TextOverflow.Ellipsis,
+                maxLines = (lines - used - 1).coerceAtLeast(1), overflow = TextOverflow.Ellipsis,
             )
         }
     }

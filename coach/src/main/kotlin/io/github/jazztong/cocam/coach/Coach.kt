@@ -60,7 +60,16 @@ class Coach {
             pose = match,
             posture = posture,
             tip = plan.tip,
+            zoom = zoomFor(subject.shot, frame),
         )
+    }
+
+    /** The least zoom that lets the photographer stand far enough away for this shot. */
+    private fun zoomFor(shot: Shot, frame: Frame): Float? {
+        val spec = SPECS[shot] ?: return null
+        val distanceAtOne = TORSO_M * frame.focal / frame.zoom / spec.torso
+        val options = listOf(1f) + ZOOM_STEPS.filter { it <= frame.maxZoom }
+        return options.firstOrNull { distanceAtOne * it >= spec.minDistanceM * 0.9f } ?: options.last()
     }
 
     /** Nobody is in the frame yet: show where they should stand, and how. */
@@ -80,6 +89,7 @@ class Coach {
             pose = posture?.let { PoseMatch(it.pose, emptyMap()) },
             posture = posture,
             tip = plan.tip,
+            zoom = zoomFor(resolved, frame),
         )
     }
 

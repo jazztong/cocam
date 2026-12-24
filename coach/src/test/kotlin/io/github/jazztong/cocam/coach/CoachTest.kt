@@ -413,3 +413,41 @@ class PersonFilterTest {
         assertNull("much later", filter.check(body(0.55f), emptyList(), 2000))
     }
 }
+
+class FramingTest {
+    private fun advice(subject: Box) =
+        Advice(Instruction(Move.SHOOT), Shot.HALF_BODY, subject = subject, target = Box(0.2f, 0.1f, 0.8f, 0.9f))
+
+    @Test fun `someone placed well fills the picture`() {
+        val framing = advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).framing!!
+        assertEquals(0f, framing.left, 0.001f)
+        assertEquals(1f, framing.bottom, 0.001f)
+        assertNull(advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).sideways)
+    }
+
+    @Test fun `someone small on the right gets a small box there`() {
+        val advice = advice(Box(0.6f, 0.4f, 0.9f, 0.8f))
+        val framing = advice.framing!!
+        assertEquals(0.5f, framing.left, 0.001f)
+        assertEquals(1f, framing.right, 0.001f)
+        assertEquals(0.35f, framing.top, 0.001f)
+        assertEquals(Move.AIM_RIGHT, advice.sideways)
+    }
+}
+
+class SettingsTest {
+    private fun settings(shot: Shot, light: Light? = null) =
+        Coach().advise(Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, light = light, maxZoom = 3f), shot)
+
+    @Test fun `a face needs zoom and a blurred background`() {
+        val advice = settings(Shot.CLOSE_UP)
+        assertEquals(CameraMode.PORTRAIT, advice.mode)
+        assertTrue("zoom ${advice.zoom}", advice.zoom!! >= 2f)
+    }
+
+    @Test fun `a person with the view needs neither`() {
+        val advice = settings(Shot.SCENIC)
+        assertEquals(CameraMode.PHOTO, advice.mode)
+        assertEquals(1f, advice.zoom!!, 0f)
+    }
+}

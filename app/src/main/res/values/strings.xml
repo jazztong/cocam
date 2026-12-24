@@ -90,6 +90,13 @@
     <string name="smart_guide">Smart\nguide</string>
     <string name="guide_title">Smart guide</string>
     <string name="guide_explain">Shoot in your phone\'s own camera while Co Cam guides you on top of it.\n\nTo see what the camera sees, Co Cam reads your screen until you tap ✕. Nothing is recorded or sent.\n\nKeep the zoom button on the guide the same as the zoom in the camera, so the steps are right.</string>
+    <string name="fill_with_box">Move until the box fills the picture</string>
+    <string name="camera_set">Set %1$s</string>
+    <string name="camera_set_zoom">Set %1$s, %2$s×</string>
+    <!-- As the camera app itself writes them. -->
+    <string name="mode_photo">PHOTO</string>
+    <string name="mode_portrait">PORTRAIT</string>
+    <string name="mode_night">NIGHT</string>
     <string name="guide_searching">Looking for the camera picture</string>
     <string name="guide_overlay_step">Next, turn on “Display over other apps” for Co Cam, then come back here.</string>
     <string name="guide_start">Start</string>
