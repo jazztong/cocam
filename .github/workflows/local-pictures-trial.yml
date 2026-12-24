@@ -24,15 +24,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0 onnx onnxruntime
-          pip freeze | grep -i -E 'torch|diffusers|transformers'
-          python -c "import diffusers; diffusers.DreamLiteMobilePipeline"
-      - run: python trial/phone_files.py
+          pip install -q onnxruntime huggingface_hub numpy
+      - run: python trial/speed.py
       - name: Publish pictures
         if: always()
         run: |
-          mkdir -p trial/out && cd trial/out
+          exit 0
           git init -q -b results
           git add .
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"
