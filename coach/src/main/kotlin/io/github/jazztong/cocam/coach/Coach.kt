@@ -131,7 +131,7 @@ class Coach {
         }
         val stale = old == null || frame.timeMs - lastSeenMs > LOST_MS || abs(old.eye.x - seen.eye.x) > 0.25f
         lastSeenMs = frame.timeMs
-        return (if (stale) seen else blend(old!!, seen)).also { body = it }
+        return (if (stale) seen else blend(old, seen)).also { body = it }
     }
 
     private fun blend(a: Body, b: Body) = Body(
