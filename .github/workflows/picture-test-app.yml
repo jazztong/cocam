@@ -1,0 +1,92 @@
+name: Picture test app
+
+# A throwaway app that times the small picture model on a phone. The model is fetched by the phone and is not in here.
+on:
+  push:
+    branches: [local-pictures-trial]
+    paths: ['picturetest/**', '.github/workflows/picture-test-app.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: picture-test-app
+  cancel-in-progress: true
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :picturetest:lintRelease :picturetest:assembleRelease -PbuildNumber=${{ github.run_number }} --stacktrace
+      - run: |
+          cp picturetest/build/outputs/apk/release/picturetest-release.apk "picture-test-$VERSION.apk"
+          ls -l picture-test-*.apk && unzip -l picture-test-*.apk | grep '\.so'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: picture-test-apk
+          path: picture-test-*.apk
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew :picturetest:assembleDebug :picturetest:assembleDebugAndroidTest && ./gradlew --stop
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          cores: 4
+          ram-size: 8192M
+          disk-size: 10G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: ./gradlew :picturetest:connectedDebugAndroidTest --stacktrace
+      - name: Publish screenshots
+        if: always()
+        run: |
+          mkdir /tmp/shots
+          find picturetest/build/outputs/connected_android_test_additional_output -type f -exec cp {} /tmp/shots \; || true
+          grep -rh -A12 "<failure" picturetest/build/outputs/androidTest-results/connected > /tmp/shots/failure.txt || true
+          find picturetest/build/outputs/androidTest-results -name 'logcat*' -exec sh -c 'grep -E "PictureTest|Painter|onnxruntime|FATAL|lowmemory|AndroidRuntime" "$1" | tail -200' _ {} \; > /tmp/shots/logcat.txt || true
+          cd /tmp/shots
+          git init -q -b shots
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/picture-test-shots
+
+  release:
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: picture-test-apk
+      - run: |
+          gh release view picture-test >/dev/null 2>&1 || gh release create picture-test --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Picture test" --notes "A throwaway app that times a small picture model on a phone. It is not Co Cam. The phone downloads the model from Hugging Face; its licence allows non-commercial use only."
+          gh release upload picture-test picture-test-*.apk --clobber

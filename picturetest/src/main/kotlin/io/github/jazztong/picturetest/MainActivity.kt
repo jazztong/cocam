@@ -1,0 +1,240 @@
+package io.github.jazztong.picturetest
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.util.Log
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.min
+
+/** One screen: fetch the model, draw a person into a photo, and show how long it took. */
+class MainActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val files by lazy { ModelFiles(File(filesDir, "model")) }
+    private val notes by lazy { getSharedPreferences("notes", MODE_PRIVATE) }
+
+    private lateinit var status: TextView
+    private lateinit var before: ImageView
+    private lateinit var after: ImageView
+    private lateinit var wishes: RadioGroup
+    private lateinit var start: Button
+    private lateinit var choose: Button
+    private lateinit var others: Button
+
+    private var photo: Bitmap? = null
+    private var painter: Pair<Chip, Painter>? = null
+    private var results = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val gap = (16 * resources.displayMetrics.density).toInt()
+        fun text(size: Float) = TextView(this).apply {
+            textSize = size
+            setPadding(0, gap / 2, 0, gap / 2)
+        }
+        fun image() = ImageView(this).apply { adjustViewBounds = true }
+
+        status = text(17f).apply { id = R.id.status }
+        before = image()
+        after = image()
+        wishes = RadioGroup(this)
+        WISHES.keys.forEachIndexed { index, label ->
+            wishes.addView(RadioButton(this).apply {
+                id = index + 1
+                text = label
+            })
+        }
+        wishes.check(1)
+        start = Button(this).apply {
+            id = R.id.start
+            text = "Start the test"
+            setOnClickListener { test(Chip.entries, untilOneWorks = true) }
+        }
+        choose = Button(this).apply {
+            text = "Use my own photo"
+            setOnClickListener { pickPhoto() }
+        }
+        others = Button(this).apply {
+            text = "Try the other chips too"
+            visibility = View.GONE
+            setOnClickListener { test(Chip.entries - setOfNotNull(painter?.first), untilOneWorks = false) }
+        }
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(gap, gap, gap, gap)
+            addView(text(24f).apply { text = "Co Cam picture test" })
+            addView(status)
+            listOf(start, others, after, wishes, choose, before).forEach(::addView)
+            addView(text(13f).apply {
+                text = "Photos stay on this phone. The model is DreamLite by ByteDance, for non-commercial use only " +
+                    "(CC BY-NC 4.0), in a version for phones by dror201031 on Hugging Face."
+            })
+        }
+        setContentView(ScrollView(this).apply {
+            addView(column)
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        })
+
+        // A chip that brought the whole app down leaves its name behind.
+        notes.getString(TRYING, null)?.let {
+            notes.edit().remove(TRYING).putStringSet(CRASHED, crashed() + it).commit()
+        }
+        status.text = buildString {
+            if (files.ready) append("Ready. Tap Start the test.")
+            else append("Tap Start the test. It downloads 0.8 GB once, so use Wi-Fi.")
+            append(" Keep this screen open until it is done.")
+            crashedLabels()?.let { append("\n\nThe app closed while trying the $it, so the test now skips that.") }
+        }
+    }
+
+    private fun crashed(): Set<String> = notes.getStringSet(CRASHED, null).orEmpty()
+
+    private fun crashedLabels() =
+        Chip.entries.filter { it.name in crashed() }.joinToString(" and ") { it.label }.ifEmpty { null }
+
+    private fun say(text: String) = runOnUiThread { status.text = if (results.isEmpty()) text else "$text\n\n$results" }
+
+    private fun busy(busy: Boolean) = runOnUiThread {
+        listOf(start, choose, others).forEach { it.isEnabled = !busy }
+        for (i in 0 until wishes.childCount) wishes.getChildAt(i).isEnabled = !busy
+        if (!busy) {
+            start.text = "Draw again"
+            others.visibility = if (painter != null) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun test(chips: List<Chip>, untilOneWorks: Boolean) {
+        val wish = WISHES.values.elementAt((wishes.checkedRadioButtonId - 1).coerceAtLeast(0))
+        results = ""
+        busy(true)
+        worker.execute {
+            try {
+                if (!files.ready) {
+                    say("Starting the download")
+                    files.fetch { done, all -> say("Downloading $done of $all MB. This happens once.") }
+                }
+                val photo = photo ?: square(BitmapFactory.decodeFile(files.photo.path)).also { show(it, before) }
+                photo.also { this.photo = it }
+                // The chip that worked last time comes first, already warm.
+                val order = chips.sortedBy { it != painter?.first }.filter { it.name !in crashed() }
+                for (chip in order) {
+                    if (draw(chip, photo, wish) && untilOneWorks) break
+                }
+                say(if (results.isEmpty()) "Nothing worked on this phone." else "Done. Please send me a screenshot of this.")
+            } catch (e: Throwable) {
+                Log.e(TAG, "The test failed", e)
+                say("It stopped: ${e.message ?: e}. Tap the button to try again.")
+            } finally {
+                busy(false)
+            }
+        }
+    }
+
+    /** Draws on [chip] and adds the times to the results. Returns whether it worked. */
+    private fun draw(chip: Chip, photo: Bitmap, wish: String): Boolean {
+        notes.edit().putString(TRYING, chip.name).commit()
+        val warm = painter?.first == chip
+        try {
+            if (!warm) {
+                painter?.second?.close()
+                painter = null
+                painter = chip to Painter(this, files, chip, ::say)
+            }
+            val used = painter!!.second
+            val drawing = used.draw(photo, wish, seed = System.nanoTime(), ::say)
+            show(drawing.picture, after)
+            results += buildString {
+                appendLine("%s: %.1f seconds for the picture".format(chip.label.replaceFirstChar(Char::uppercase), drawing.total))
+                drawing.seconds.forEach { (name, seconds) -> appendLine("  %s %.2f s".format(name, seconds)) }
+                if (!warm) appendLine("  preparing before that %.0f s".format(used.prepareSeconds))
+                used.shared.forEach { appendLine("  shared with the processor: $it") }
+                appendLine("  memory left ${memoryLeft()} MB")
+                appendLine("  ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SOC_MODEL}, test ${version()}")
+            }
+            return true
+        } catch (e: Throwable) {
+            Log.e(TAG, "${chip.label} failed", e)
+            painter?.second?.close()
+            painter = null
+            results += "${chip.label.replaceFirstChar(Char::uppercase)} did not work: ${e.message?.take(400) ?: e}\n"
+            return false
+        } finally {
+            notes.edit().remove(TRYING).commit()
+        }
+    }
+
+    private fun version() = packageManager.getPackageInfo(packageName, 0).versionName
+
+    private fun memoryLeft() = ActivityManager.MemoryInfo()
+        .also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.availMem / 1_000_000
+
+    private fun show(picture: Bitmap, view: ImageView) = runOnUiThread { view.setImageBitmap(picture) }
+
+    private fun square(photo: Bitmap): Bitmap {
+        val side = min(photo.width, photo.height)
+        val middle = Bitmap.createBitmap(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side)
+        return Bitmap.createScaledBitmap(middle, Painter.SIZE, Painter.SIZE, true)
+    }
+
+    private fun pickPhoto() {
+        val intent = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
+        else Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+        startActivityForResult(intent, PICK)
+    }
+
+    @Deprecated("Fine for one screen")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        val uri: Uri = data?.data ?: return
+        if (request != PICK || result != RESULT_OK) return
+        try {
+            val picked = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            photo = square(picked).also { show(it, before) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not open the photo", e)
+            status.text = "That photo could not be opened. Please pick another one."
+        }
+    }
+
+    override fun onDestroy() {
+        worker.execute { painter?.second?.close() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val TAG = "PictureTest"
+        const val TRYING = "trying"
+        const val CRASHED = "crashed"
+        const val PICK = 1
+        val WISHES = mapOf(
+            "A man on the right" to "man_right",
+            "A woman on the left" to "woman_left",
+            "A woman in the middle" to "woman_middle",
+        )
+    }
+}

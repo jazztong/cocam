@@ -5,6 +5,7 @@ name: Local pictures trial
 on:
   push:
     branches: [local-pictures-trial]
+    paths: ['trial/**']
 
 permissions:
   contents: write
