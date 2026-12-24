@@ -309,6 +309,9 @@ class ViewfinderTest {
     @Test fun `a dark person does not split the picture`() =
         assertBox(photo, Viewfinder().update(screen(photo, dark = Box(0.35f, 0.3f, 0.7f, 0.7f)), w, h))
 
+    @Test fun `black clothes from side to side do not cut the picture`() =
+        assertBox(photo, Viewfinder().update(screen(photo, dark = Box(0.1f, 0.3f, 1f, 0.42f)), w, h))
+
     @Test fun `keeps the last picture through a passing screen`() {
         val finder = Viewfinder()
         finder.update(screen(photo), w, h)

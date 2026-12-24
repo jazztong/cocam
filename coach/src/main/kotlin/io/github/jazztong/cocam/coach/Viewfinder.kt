@@ -93,11 +93,14 @@ class Viewfinder {
         return if (total > 0) count.toFloat() / total else 0f
     }
 
-    /** The longest run of lines that are part of the picture, ignoring gaps from dark details and [skip]. */
+    /**
+     * The longest run of lines that are part of the picture, ignoring gaps from dark details and [skip].
+     * Black clothes leave a wider gap, with a good piece of picture on both sides, which bars and buttons never have.
+     */
     private inline fun longestLit(
         size: Int, threshold: Float, skip: IntRange = IntRange.EMPTY, share: (Int) -> Float,
     ): IntRange? {
-        var best: IntRange? = null
+        val runs = mutableListOf<IntRange>()
         var start = -1
         var last = -1
         for (i in 0 until size) {
@@ -107,10 +110,18 @@ class Viewfinder {
                 continue
             }
             if (share(i) < threshold) continue
-            if (start < 0 || i - last > size * MAX_GAP) start = i
+            if (start < 0 || i - last > size * MAX_GAP) {
+                start = i
+                runs += i..i
+            }
             last = i
-            if (best == null || last - start > best.last - best.first) best = start..last
+            runs[runs.lastIndex] = start..last
         }
+        val best = runs.filter { it.last - it.first > size * PIECE }.fold(emptyList<IntRange>()) { joined, run ->
+            val before = joined.lastOrNull()
+            if (before != null && run.first - before.last < size * DARK_GAP) joined.dropLast(1) + listOf(before.first..run.last)
+            else joined + listOf(run)
+        }.maxByOrNull { it.last - it.first }
         return best?.takeIf { it.last - it.first > size * 0.25f }
     }
 
@@ -122,6 +133,8 @@ class Viewfinder {
         // Lower, because someone dressed in black can fill most of the height of the picture.
         const val LIT_COLUMN = 0.25f
         const val MAX_GAP = 0.01f
+        const val PIECE = 0.05f
+        const val DARK_GAP = 0.2f
         const val MEMORY: Byte = 15
         // Longer than the memory, so that something seen once never lasts long enough.
         const val REPEATS = 20
