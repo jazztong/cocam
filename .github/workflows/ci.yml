@@ -94,3 +94,23 @@ jobs:
       - run: gh release create "v0.1.${{ github.run_number }}" cocam.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The newest pull request build, always at the same address, to try on a phone before merging.
+  preview:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOTES: Test build of pull request ${{ github.event.number }} at ${{ github.event.pull_request.head.sha }}.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cocam-apk
+      - run: |
+          gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --title Preview --notes "$NOTES"
+          gh release edit preview --notes "$NOTES"
+          gh release upload preview cocam.apk --clobber
