@@ -6,7 +6,7 @@ Point it at a place. It recognises the kind of scene, decides how to frame the s
 
 **Smart guide** does the same on top of the phone's own camera app, so you keep its lenses and processing. It reads a live copy of the screen, which Android asks you to allow each time. It works with the phone held upright or sideways. A box marks the best framing; move until it fills the picture.
 
-The `cocam-control.apk` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
+The `cocam-control.apk` build can also choose the mode and zoom in the camera app for you. That needs Accessibility access, the only way Android lets one app tap in another. The line with the mode on the guide shows whether it is on, and tapping it opens the setting. It finds the controls by their English names, looks at camera apps only, and leaves the camera alone in other modes such as video.
 
 Built for the Honor Magic V5, folded and unfolded. It should run on any phone with Android 10 or later.
 
@@ -40,7 +40,7 @@ Distances assume average adult proportions, so treat steps and centimetres as es
 
 These are common portrait conventions written as rules in `Director.kt` and `Pose.kt`. No model was trained on photographs.
 
-At open scenery with nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. "View" under "More" does this anywhere.
+With nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. To see where they should stand before that, tap "Preview", or choose a shot under "More".
 
 Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 

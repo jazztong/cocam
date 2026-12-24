@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -15,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Gravity
@@ -65,6 +68,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var operating: ScheduledExecutorService? = null
     private var automatic by mutableStateOf(true)
     private var stuck by mutableStateOf(false)
+
+    /** What was found in the camera app last, to tell why its controls were not recognized. */
+    @Volatile private var report = ""
 
     private val screenChanges = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -124,7 +130,13 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun operate(operator: Operator) {
         if (reader?.paused != false) return
         val control = CameraControl.running ?: return
-        val look = control.look() ?: return
+        val look = control.look()
+        if (look == null) {
+            report = control.windowNames()
+            main.post { stuck = true }
+            return
+        }
+        report = look.toString()
         val panel = Panel.read(look.controls)
         val advice = seen?.advice
         // Not while waiting for someone, so the camera is left alone until it is needed.
@@ -205,10 +217,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                     reader?.zoom = it
                 },
                 onNextPose = { reader?.guide?.apply { poseTurn++ } },
-                settings = CameraSettings(
-                    automatic = CameraControl.running != null && automatic && !stuck,
-                    onToggle = if (CameraControl.running == null) null else ({ automatic = !automatic }),
-                ),
+                settings = cameraSettings(),
                 chatGpt = ChatGpt.get(this),
                 onAsk = {
                     reader?.let {
@@ -230,6 +239,19 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         }.also {
             it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cover(cardParams.y) }
             windows.addView(it, cardParams)
+        }
+    }
+
+    private fun cameraSettings() = when {
+        !CameraControl.isOffered(this) -> CameraSettings()
+        CameraControl.running == null -> CameraSettings(ControlState.NOT_ALLOWED) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        !automatic -> CameraSettings(ControlState.BY_HAND) { automatic = true }
+        !stuck -> CameraSettings(ControlState.AUTOMATIC) { automatic = false }
+        else -> CameraSettings(ControlState.LOST) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Co Cam", report))
+            Toast.makeText(this, R.string.camera_copied, Toast.LENGTH_LONG).show()
         }
     }
 

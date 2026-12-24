@@ -28,7 +28,7 @@ class Coach {
     private var highHorizon = true
 
     /**
-     * @param shot AUTO to follow the plan and the size of the person
+     * @param shot AUTO to follow the plan and the size of the person, and to frame the place while nobody is there
      * @param poseTurn how often another posture was asked for
      */
     fun advise(frame: Frame, shot: Shot = Shot.AUTO, plan: Plan = Plan(), poseTurn: Int = 0): Advice {
@@ -36,7 +36,10 @@ class Coach {
         val group = groupIn(frame.faces, shot)
         val person = if (group == null && shot != Shot.GROUP) smooth(frame) else null
         if (group == null && person == null) {
-            return if (shot == Shot.AUTO && plan.framesPlace) view(frame, plan) else invite(frame, shot, plan, poseTurn)
+            if (shot != Shot.AUTO) return invite(frame, shot, plan, poseTurn)
+            val place = view(frame, plan)
+            if (plan.shot == Shot.VIEW) return place
+            return place.copy(withPerson = standing(frame, shot, plan, poseTurn, Instruction(Move.STAND_HERE)))
         }
 
         val subject = if (group != null) {
@@ -76,17 +79,21 @@ class Coach {
         return options.firstOrNull { distanceAtOne * it >= spec.minDistanceM * 0.9f } ?: options.last()
     }
 
-    /** Nobody is in the frame yet: show where they should stand, and how. */
+    /** The photographer chose a shot of a person who is not there yet: show where they should stand, and how. */
     private fun invite(frame: Frame, shot: Shot, plan: Plan, poseTurn: Int): Advice {
         passed.clear()
         if (shot == Shot.GROUP) return Advice(steady(Instruction(Move.FIND_PERSON), frame.timeMs), shot, plan.scene)
+        return standing(frame, shot, plan, poseTurn, steady(Instruction(Move.STAND_HERE), frame.timeMs))
+    }
+
+    private fun standing(frame: Frame, shot: Shot, plan: Plan, poseTurn: Int, instruction: Instruction): Advice {
         val resolved = if (shot != Shot.AUTO) shot else plan.shot ?: plan.scene.standShot
         val spec = SPECS.getValue(resolved)
         val x = targetX(resolved, plan)
         val halfWidth = spec.torso * HALF_WIDTH / frame.aspect
         val posture = postureFor(resolved, plan, poseTurn)
         return Advice(
-            instruction = steady(Instruction(Move.STAND_HERE), frame.timeMs),
+            instruction = instruction,
             shot = resolved,
             scene = plan.scene,
             target = Box(x - halfWidth, spec.top, x + halfWidth, spec.bottom),

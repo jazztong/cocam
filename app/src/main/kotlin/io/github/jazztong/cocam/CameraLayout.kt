@@ -210,7 +210,7 @@ private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier, c
         MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 36.dp else 52.dp), advice?.shot)
         Column(Modifier.weight(1f)) {
             Text(
-                advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
+                advice?.let(resources::instruction) ?: stringResource(R.string.looking),
                 color = color, fontSize = if (compact) 18.sp else 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             advice?.let(resources::detail)?.let { Text(it, color = Quiet, fontSize = 14.sp, lineHeight = 18.sp) }

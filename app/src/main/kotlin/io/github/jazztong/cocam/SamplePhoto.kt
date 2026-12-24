@@ -33,6 +33,7 @@ import kotlin.math.roundToInt
  * @return null when there is nothing to show yet
  */
 fun samplePhoto(picture: Bitmap, advice: Advice): Bitmap? {
+    advice.withPerson?.let { return samplePhoto(picture, it) }
     if (advice.view == null && advice.target == null) return null
     val growth = LONG_SIDE.toFloat() / max(picture.width, picture.height)
     val width = (picture.width * growth).roundToInt()

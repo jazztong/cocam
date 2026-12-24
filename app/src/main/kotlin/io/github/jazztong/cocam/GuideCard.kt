@@ -47,8 +47,11 @@ import io.github.jazztong.cocam.coach.Shot
 
 private val ZOOMS = listOf(1f, 2f, 3f, 0.6f)
 
-/** @param onToggle null when the app may not set the camera */
-class CameraSettings(val automatic: Boolean = false, val onToggle: (() -> Unit)? = null)
+/** NOT_ALLOWED until the user turns it on in the phone's settings, LOST when the camera's controls were not found. */
+enum class ControlState { NOT_OFFERED, NOT_ALLOWED, BY_HAND, AUTOMATIC, LOST }
+
+/** @param onTap what a tap on the settings does, null for nothing */
+class CameraSettings(val control: ControlState = ControlState.NOT_OFFERED, val onTap: (() -> Unit)? = null)
 
 /** The outline, laid exactly over the picture of the camera app below. */
 @Composable
@@ -175,8 +178,8 @@ private fun CardText(advice: Advice?, settings: CameraSettings, modifier: Modifi
         )
         if (advice == null) return@Column
         Text(
-            resources.settings(advice, settings.automatic),
-            settings.onToggle?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier,
+            resources.settings(advice, settings.control),
+            settings.onTap?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier,
             color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )

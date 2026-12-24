@@ -60,10 +60,7 @@ data class Plan(
     val postures: List<Posture> = scene.postures,
     val tip: String? = null,
     val sightX: Float? = null,
-) {
-    /** Whether to frame the place itself while nobody is there. Elsewhere an empty frame waits for a person. */
-    val framesPlace get() = shot == Shot.VIEW || shot == null && scene == Scene.SCENERY
-}
+)
 
 /** Decides on a [Plan] from what the place looks like. Remembers, so the plan does not jump around. */
 class Director {

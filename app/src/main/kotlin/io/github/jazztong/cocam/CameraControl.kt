@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Control
+import java.util.Locale
 
 /**
  * Taps the mode and zoom in the phone's camera app, which Android only allows an accessibility service to do.
@@ -28,6 +29,11 @@ class CameraControl : AccessibilityService() {
     /** The texts on the camera's screen, with what each belongs to. */
     class Look(val controls: List<Control>, private val nodes: List<AccessibilityNodeInfo>) {
         fun node(at: Int) = nodes[at]
+
+        override fun toString() = controls.joinToString("\n") {
+            "%s%s at %.2f, %.2f".format(
+                Locale.ROOT, it.text, if (it.selected) " (chosen)" else "", it.box.centerX, it.box.centerY)
+        }
     }
 
     private val cameras by lazy {
@@ -76,6 +82,9 @@ class CameraControl : AccessibilityService() {
         }
         return Look(controls, nodes)
     }
+
+    /** The apps on the screen. */
+    fun windowNames() = windows.joinToString("\n") { "${it.type}: ${it.root?.packageName}" }
 
     fun tap(node: AccessibilityNodeInfo) {
         val button = generateSequence(node) { it.parent }.take(4).firstOrNull { it.isClickable }

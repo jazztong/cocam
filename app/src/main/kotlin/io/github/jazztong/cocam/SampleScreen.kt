@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.sp
 import io.github.jazztong.cocam.coach.Advice
 
 /** @param advice what the picture is based on, for the words below it */
-class Sample(val picture: Bitmap, val advice: Advice, val turn: Int = 0)
+class Sample(val picture: Bitmap, advice: Advice, val turn: Int = 0) {
+    val advice = advice.withPerson ?: advice
+}
 
 /** The sample photo over the whole screen, to hold up for everyone. A tap anywhere goes back. */
 @Composable

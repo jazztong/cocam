@@ -141,14 +141,15 @@ class CoachTest {
         assertEquals(Shot.HALF_BODY, Coach().advise(near.copy(chosenZoom = 2f)).shot)
     }
 
-    @Test fun `an empty place shows where to stand`() {
+    @Test fun `a chosen shot of a person shows where to stand`() {
         val empty = goodFull.frame(0).copy(body = null, faces = emptyList())
-        val advice = Coach().advise(empty, plan = Plan(Scene.SCENERY, Shot.SCENIC, sideX = 2f / 3))
+        val advice = Coach().advise(empty, Shot.SCENIC, Plan(Scene.SCENERY, sideX = 2f / 3))
         assertEquals(Move.STAND_HERE, advice.instruction.move)
         assertEquals(2f / 3, advice.target!!.centerX, 0.01f)
         assertEquals(Posture.WALKING, advice.posture)
         assertNull("a face needs no pose", Coach().advise(empty, Shot.CLOSE_UP).pose)
-        assertFalse(Coach().advise(empty, poseTurn = 1).posture == Coach().advise(empty, poseTurn = 0).posture)
+        val turns = (0..1).map { Coach().advise(empty, Shot.FULL_BODY, poseTurn = it).posture }
+        assertFalse(turns[0] == turns[1])
     }
 
     @Test fun `light is a tip and never blocks the shot`() {
@@ -552,9 +553,17 @@ class PlaceTest {
         assertEquals(Move.SHOOT, advise(-14f, sightX = 0.35f, plan = plan).instruction.move)
     }
 
-    @Test fun `elsewhere it still invites a person, unless a view is asked for`() {
-        assertEquals(Move.STAND_HERE, advise(-14f, plan = Plan(Scene.CITY)).instruction.move)
-        assertEquals(Move.SHOOT, advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).instruction.move)
+    @Test fun `without people it frames the place, whatever the place is`() {
+        for (scene in Scene.entries) {
+            val advice = advise(-14f, plan = Plan(scene))
+            assertEquals("$scene", Shot.VIEW, advice.shot)
+            assertEquals(Move.SHOOT, advice.instruction.move)
+            assertNull(advice.target)
+            assertEquals("ready for a preview with someone in it", scene.standShot, advice.withPerson!!.shot)
+            assertTrue(advice.withPerson!!.target != null)
+        }
+        assertNull(advise(-14f, plan = Plan(Scene.CITY, Shot.VIEW)).withPerson)
+        assertNull(advise(-14f, plan = Plan(Scene.CITY), shot = Shot.VIEW).withPerson)
     }
 
     @Test fun `a person who walks in is coached`() {

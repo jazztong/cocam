@@ -112,11 +112,11 @@ class SmartGuideTest {
             assertTrue("follows the zoom, but says $cardTexts", cardSays("Take ", 10))
 
             scenario.onActivity { it.setContent { CameraLike(emptyScene()) } }
-            assertTrue("invites, but says $cardTexts", cardSays("Ask them to stand here", 10))
-            // The outline itself must never be taken for a person.
+            assertTrue("frames the place, but says $cardTexts", cardSays("Set PHOTO", 10))
+            // The box itself must never be taken for a person.
             repeat(8) {
                 Thread.sleep(1_000)
-                assertTrue("still invites, but says $cardTexts", cardSays("Ask them to stand here", 0))
+                assertTrue("still sees nobody, but says $cardTexts", cardSays("Set PHOTO", 0))
             }
             saveScreenshot("guide_over_empty")
             device.findObject(By.desc("Preview the photo")).click()
@@ -124,7 +124,7 @@ class SmartGuideTest {
             Thread.sleep(1_000)
             saveScreenshot("guide_sample")
             device.findObject(By.text("Tap to go back")).click()
-            assertTrue("guides again, but says $cardTexts", cardSays("Ask them to stand here", 10))
+            assertTrue("guides again, but says $cardTexts", cardSays("Set PHOTO", 10))
             device.findObject(By.desc("Stop guide")).click()
             assertTrue("guide goes", device.wait(Until.gone(By.desc("Stop guide")), 10_000))
         }

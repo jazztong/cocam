@@ -69,7 +69,7 @@ class ScreenTest {
     fun takesAPhoto() {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 20_000))
-            assertNotNull(device.wait(Until.findObject(By.text("Ask them to stand here")), 20_000))
+            assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
             Thread.sleep(5_000)
             saveScreenshot("camera")
@@ -179,7 +179,7 @@ class ScreenTest {
     @Test
     fun opensThePreview() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            assertNotNull(device.wait(Until.findObject(By.text("Ask them to stand here")), 20_000))
+            assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             device.findObject(By.text("Preview")).click()
             val back = device.wait(Until.findObject(By.text("Tap to go back")), 10_000)
             assertNotNull("preview opens", back)
@@ -236,20 +236,20 @@ class ScreenTest {
                 assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 10_000))
                 saveScreenshot("${name}_${shot.name.lowercase()}")
             }
-            for (scene in listOf(Scene.SCENERY, Scene.INDOOR)) {
-                val advice = coachPhoto(People(null, emptyList()), 0.75f, Shot.AUTO, plan = Plan(scene, sideX = 2f / 3))
+            for ((shot, scene) in listOf(Shot.AUTO to Scene.GARDEN, Shot.HALF_BODY to Scene.INDOOR)) {
+                val advice = coachPhoto(People(null, emptyList()), 0.75f, shot, plan = Plan(scene, sideX = 2f / 3))
                 scenario.onActivity {
                     it.setContent {
                         CoCamTheme {
                             CameraLayout(
-                                CameraState(advice, 0f, 0.75f, zoom = 1f, zoomRange = 0.6f..10f, shot = Shot.AUTO),
+                                CameraState(advice, 0f, 0.75f, zoom = 1f, zoomRange = 0.6f..10f, shot = shot),
                                 CameraActions(),
                             ) { Box(Modifier.fillMaxSize().background(Color(0xFF6D8FA8))) }
                         }
                     }
                 }
                 Thread.sleep(1_500)
-                saveScreenshot("${name}_invite_${scene.name.lowercase()}")
+                saveScreenshot("${name}_empty_${scene.name.lowercase()}")
             }
         }
     }
