@@ -56,13 +56,13 @@ class MainActivity : Activity() {
         before = image()
         after = image()
         wishes = RadioGroup(this)
-        WISHES.keys.forEachIndexed { index, label ->
+        for (label in WISHES.keys) {
             wishes.addView(RadioButton(this).apply {
-                id = index + 1
+                id = View.generateViewId()
                 text = label
             })
         }
-        wishes.check(1)
+        wishes.check(wishes.getChildAt(0).id)
         start = Button(this).apply {
             id = R.id.start
             text = "Start the test"
@@ -127,7 +127,7 @@ class MainActivity : Activity() {
     }
 
     private fun test(chips: List<Chip>, untilOneWorks: Boolean) {
-        val wish = WISHES.values.elementAt((wishes.checkedRadioButtonId - 1).coerceAtLeast(0))
+        val wish = WISHES.getValue(findViewById<RadioButton>(wishes.checkedRadioButtonId).text.toString())
         results = ""
         busy(true)
         worker.execute {
