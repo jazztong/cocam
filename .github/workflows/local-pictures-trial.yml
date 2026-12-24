@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
       - run: |
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.43.0
+          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0
           pip freeze | grep -i -E 'torch|diffusers|transformers'
           python -c "import diffusers; diffusers.DreamLiteMobilePipeline"
       - run: python trial/pictures.py
