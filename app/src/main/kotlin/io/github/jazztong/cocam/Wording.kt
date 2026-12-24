@@ -55,7 +55,11 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Shot.GROUP -> R.string.plan_group
         Shot.AUTO -> null
     },
-    when (advice.posture) {
+    advice.posture?.label,
+).joinToString(" · ") { getString(it) }
+
+val Posture.label
+    get() = when (this) {
         Posture.WEIGHT_ON_ONE_LEG -> R.string.posture_one_leg
         Posture.HAND_ON_HIP -> R.string.posture_hip
         Posture.HANDS_IN_POCKETS -> R.string.posture_pockets
@@ -63,9 +67,7 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Posture.WALKING -> R.string.posture_walking
         Posture.ANKLES_CROSSED -> R.string.posture_ankles
         Posture.HAND_TO_CHIN -> R.string.posture_chin
-        null -> null
-    },
-).joinToString(" · ") { getString(it) }
+    }
 
 /** A second, quieter line: bad light first, then the reason for the move, a pose to suggest or ChatGPT's tip. */
 fun Resources.detail(advice: Advice): String? {
