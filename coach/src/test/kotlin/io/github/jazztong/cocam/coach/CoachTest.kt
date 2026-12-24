@@ -226,7 +226,7 @@ class CoachTest {
         assertEquals(Shot.GROUP, good.shot)
         assertEquals(Move.SHOOT, good.instruction.move)
         assertEquals(Move.STEP_BACK, group(0.04f, 0.5f, 0.96f).instruction.move)
-        assertEquals(Move.STEP_CLOSER, group(0.45f, 0.55f, size = 0.03f).instruction.move)
+        assertEquals(Move.STEP_CLOSER, group(0.45f, 0.55f, size = 0.045f).instruction.move)
     }
 }
 
@@ -581,5 +581,62 @@ class PlaceTest {
         val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body = person)
         val advice = Coach().advise(frame, plan = Plan(Scene.SCENERY, Shot.VIEW))
         assertTrue("${advice.shot}", advice.shot != Shot.VIEW && advice.subject != null)
+    }
+}
+
+class SittingTest {
+    /** At a table, seen from the side. The hips are the detector's guess, far too high, and nothing below them shows. */
+    private val left = Side(Pt(0.33f, 0.6f), Pt(0.31f, 0.73f), Pt(0.39f, 0.78f), Pt(0.37f, 0.72f))
+    private val right = Side(Pt(0.48f, 0.57f), Pt(0.57f, 0.6f), null, Pt(0.45f, 0.68f))
+    private val atTable = Body(Pt(0.48f, 0.525f), Pt(0.405f, 0.585f), 0.12f, Pt(0.41f, 0.7f), null, left, right)
+    private val head = Box(0.36f, 0.43f, 0.53f, 0.57f)
+
+    private fun advise(body: Body, yaw: Float, plan: Plan = Plan(Scene.INDOOR), poseTurn: Int = 0, eyes: Float? = null): Advice {
+        val coach = Coach()
+        return (0L..2000L step 100).map {
+            val face = Face(head, yaw, eyes)
+            coach.advise(
+                Frame(it, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body, listOf(face), zoom = 1f, maxZoom = 3f),
+                plan = plan, poseTurn = poseTurn,
+            )
+        }.last()
+    }
+
+    @Test fun `someone busy at a table is left as they are`() {
+        val advice = advise(atTable, yaw = 45f, eyes = 0.1f)
+        assertEquals(Shot.UPPER_BODY, advice.shot)
+        assertTrue(advice.candid)
+        assertNull(advice.posture)
+        assertEquals("space where they look", 1f / 3, advice.target!!.centerX, 0.01f)
+        assertEquals(2f / 3, advise(atTable, yaw = -45f).target!!.centerX, 0.01f)
+        assertTrue("${advice.instruction}", advice.instruction.move !in listOf(Move.ZOOM_IN, Move.STEP_BACK, Move.STEP_CLOSER, Move.WAIT_FOR_EYES))
+        assertEquals(CameraMode.PORTRAIT, advice.mode)
+    }
+
+    @Test fun `looking at the camera they get poses for the upper body when asked`() {
+        val advice = advise(atTable, yaw = 0f)
+        assertFalse(advice.candid)
+        assertNull(advice.posture)
+        for (turn in 1..3) assertTrue(advise(atTable, 0f, poseTurn = turn).posture!!.suits(Shot.UPPER_BODY))
+    }
+
+    @Test fun `knees level with the hips mean sitting`() {
+        val ankles = 0.85f
+        fun legs(side: Side, knee: Float) = side.copy(knee = Pt(side.hip!!.x + 0.1f, knee), ankle = Pt(side.hip!!.x + 0.1f, ankles))
+        val body = atTable.copy(ankle = Pt(0.5f, ankles))
+        assertEquals(Shot.UPPER_BODY, advise(body.copy(left = legs(left, 0.73f), right = legs(right, 0.71f)), 0f).shot)
+    }
+
+    @Test fun `ChatGPT can leave someone as they are`() =
+        assertNull(advise(atTable, 0f, Plan(Scene.INDOOR, Shot.HALF_BODY, natural = true)).posture)
+
+    @Test fun `one glance aside changes nothing`() {
+        val coach = Coach()
+        fun at(time: Long, yaw: Float) = coach.advise(
+            Frame(time, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, atTable, listOf(Face(head, yaw)), maxZoom = 3f),
+        )
+        (0L..1000L step 100).forEach { at(it, 0f) }
+        assertFalse(at(1100, 60f).candid)
+        assertFalse(at(1200, 0f).candid)
     }
 }

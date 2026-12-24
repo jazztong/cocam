@@ -135,6 +135,12 @@ class CloudTest {
         assertEquals(null, Adviser.read("""{"shot":"VIEW","sight":"left"}""").sightX)
     }
 
+    @Test fun `can leave someone as they are`() {
+        val plan = Adviser.read("""{"scene":"INDOOR","shot":"UPPER_BODY","poses":[]}""")
+        assertTrue(plan.natural && plan.shot == Shot.UPPER_BODY)
+        assertFalse(Adviser.read("""{"scene":"INDOOR","poses":["ARMS_CROSSED"]}""").natural)
+    }
+
     @Test fun `plans the shot from the picture`() {
         signIn()
         val text = """Here: {"scene":"CITY","shot":"SCENIC","stand":"right","poses":["ANKLES_CROSSED","FLYING"],"tip":"Use the\n railing"}"""

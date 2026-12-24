@@ -52,12 +52,13 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Shot.VIEW -> R.string.plan_view
         Shot.SCENIC -> R.string.plan_scenic
         Shot.FULL_BODY -> R.string.plan_full
+        Shot.UPPER_BODY -> R.string.plan_upper
         Shot.HALF_BODY -> R.string.plan_half
         Shot.CLOSE_UP -> R.string.plan_close
         Shot.GROUP -> R.string.plan_group
         Shot.AUTO -> null
     },
-    advice.posture?.label,
+    advice.posture?.label ?: R.string.plan_candid.takeIf { advice.candid },
 ).joinToString(" · ") { getString(it) }
 
 val Posture.label
@@ -69,6 +70,7 @@ val Posture.label
         Posture.WALKING -> R.string.posture_walking
         Posture.ANKLES_CROSSED -> R.string.posture_ankles
         Posture.HAND_TO_CHIN -> R.string.posture_chin
+        Posture.HANDS_TOGETHER -> R.string.posture_together
     }
 
 /** What to choose in the phone's own camera, such as "Set PORTRAIT, 2×", or what is being chosen there. */
@@ -107,12 +109,12 @@ fun Resources.detail(advice: Advice): String? {
         Move.ZOOM_IN -> R.string.why_zoom
         Move.RAISE_PHONE, Move.LOWER_PHONE -> when (advice.shot) {
             Shot.SCENIC, Shot.FULL_BODY -> R.string.why_height_full
-            Shot.HALF_BODY -> R.string.why_height_half
+            Shot.UPPER_BODY, Shot.HALF_BODY -> R.string.why_height_half
             Shot.CLOSE_UP -> R.string.why_height_close
             Shot.GROUP -> R.string.why_height_group
             Shot.AUTO, Shot.VIEW -> return null
         }
-        Move.SHOOT -> when (advice.shot) {
+        Move.SHOOT -> if (advice.candid) R.string.pose_candid else when (advice.shot) {
             Shot.CLOSE_UP -> R.string.pose_close
             Shot.GROUP -> R.string.pose_group
             else -> return advice.tip
@@ -132,15 +134,15 @@ val Check.label
         Check.POSE -> R.string.check_pose
     }
 
-/** SCENIC is left out: only the app itself chooses it, from the scene. */
-val SHOT_CHOICES = Shot.entries - Shot.SCENIC
+/** Two are left out: only the app itself chooses them, from the scene and how the person sits. */
+val SHOT_CHOICES = Shot.entries - Shot.SCENIC - Shot.UPPER_BODY
 
 val Shot.label
     get() = when (this) {
         Shot.AUTO -> R.string.shot_auto
         Shot.VIEW -> R.string.shot_view
         Shot.FULL_BODY, Shot.SCENIC -> R.string.shot_full
-        Shot.HALF_BODY -> R.string.shot_half
+        Shot.HALF_BODY, Shot.UPPER_BODY -> R.string.shot_half
         Shot.CLOSE_UP -> R.string.shot_close
         Shot.GROUP -> R.string.shot_group
     }

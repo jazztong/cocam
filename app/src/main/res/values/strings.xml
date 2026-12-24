@@ -47,6 +47,7 @@
     <string name="why_height_close">Hold it level with their eyes</string>
     <string name="why_height_group">Hold it level with their chests</string>
 
+    <string name="pose_candid">Let them carry on, natural looks best</string>
     <string name="pose_close">Ask them to bring their chin forward and down</string>
     <string name="pose_group">Ask them to close the gaps and lean in</string>
 
@@ -58,6 +59,8 @@
     <string name="plan_view">The view alone</string>
     <string name="plan_scenic">Person with the view</string>
     <string name="plan_full">Full body</string>
+    <string name="plan_upper">Upper body</string>
+    <string name="plan_candid">Natural moment</string>
     <string name="plan_half">Half body</string>
     <string name="plan_close">Face</string>
     <string name="plan_group">Group</string>
@@ -67,6 +70,7 @@
     <string name="posture_arms_crossed">Arms crossed</string>
     <string name="posture_walking">Walking</string>
     <string name="posture_ankles">Ankles crossed</string>
+    <string name="posture_together">Hands together</string>
     <string name="posture_chin">Hand near the chin</string>
     <string name="pose_natural">Any</string>
     <string name="next_pose">Next pose</string>

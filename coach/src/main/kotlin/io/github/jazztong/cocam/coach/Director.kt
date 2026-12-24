@@ -49,6 +49,7 @@ enum class Scene(
  * @param shot null to follow the size of the person in the frame
  * @param sideX where to stand when off-centre
  * @param postures best first
+ * @param natural when the person looks best as they are, without a pose
  * @param tip a direction in words, when someone wiser than this file had one
  * @param sightX where the main sight was in the picture that the plan is based on
  */
@@ -60,6 +61,7 @@ data class Plan(
     val postures: List<Posture> = scene.postures,
     val tip: String? = null,
     val sightX: Float? = null,
+    val natural: Boolean = false,
 )
 
 /** Decides on a [Plan] from what the place looks like. Remembers, so the plan does not jump around. */

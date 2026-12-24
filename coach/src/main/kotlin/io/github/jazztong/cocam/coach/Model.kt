@@ -17,6 +17,7 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
  * @param hip null when the hips are not reliably visible
  * @param ankle the lower ankle, null when the feet are not reliably visible
  * @param left the limbs on the left of the screen
+ * @param faceHeight null when no face belongs to this body
  */
 data class Body(
     val eye: Pt,
@@ -26,6 +27,7 @@ data class Body(
     val ankle: Pt? = null,
     val left: Side? = null,
     val right: Side? = null,
+    val faceHeight: Float? = null,
 )
 
 /** @param yawDeg positive when the person looks towards the right side of the frame */
@@ -58,8 +60,11 @@ data class Frame(
     val sightX: Float? = null,
 )
 
-/** SCENIC is a full body, small enough to show the place as well. VIEW is the place alone. */
-enum class Shot { AUTO, VIEW, SCENIC, FULL_BODY, HALF_BODY, CLOSE_UP, GROUP }
+/**
+ * SCENIC is a full body, small enough to show the place as well. UPPER_BODY is for someone who sits, or whose legs are
+ * out of sight, with the place around them. VIEW is the place alone.
+ */
+enum class Shot { AUTO, VIEW, SCENIC, FULL_BODY, UPPER_BODY, HALF_BODY, CLOSE_UP, GROUP }
 
 enum class Placement { CENTER, THIRDS }
 
@@ -115,12 +120,14 @@ data class Advice(
     val view: Box? = null,
     /** How a person would fit in, when the place is framed only because nobody is there. */
     val withPerson: Advice? = null,
+    /** The person is busy with something else than the camera, which is best left as it is. */
+    val candid: Boolean = false,
 ) {
     /** Portrait mode blurs the background, which is only welcome when the picture is about the person. */
     val mode
         get() = when {
             lightTip == LightTip.TOO_DARK -> CameraMode.NIGHT
-            shot == Shot.HALF_BODY || shot == Shot.CLOSE_UP -> CameraMode.PORTRAIT
+            shot == Shot.UPPER_BODY || shot == Shot.HALF_BODY || shot == Shot.CLOSE_UP -> CameraMode.PORTRAIT
             else -> CameraMode.PHOTO
         }
 

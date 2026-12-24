@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 
 /**
  * What the finished photo would look like: this place in the best framing, with a sample person posing where the real
- * one should be. Groups and places are only framed. It is drawn on the phone, in a moment.
+ * one should be. Places, groups and people who need no pose are only framed. It is drawn on the phone, in a moment.
  *
  * @param picture what the camera sees, without any guide on it
  * @return null when there is nothing to show yet
@@ -39,8 +39,10 @@ fun samplePhoto(picture: Bitmap, advice: Advice): Bitmap? {
     val width = (picture.width * growth).roundToInt()
     val height = (picture.height * growth).roundToInt()
     val source = picture.copy(Bitmap.Config.ARGB_8888, true)
-    val target = advice.target.takeIf { advice.view == null && advice.shot != Shot.GROUP }
     val subject = advice.subject
+    // Someone who is best left as they are is shown as they are, like a group.
+    val asTheyAre = subject != null && advice.pose == null
+    val target = advice.target.takeIf { advice.view == null && advice.shot != Shot.GROUP && !asTheyAre }
     if (target != null && subject != null) removePerson(source, subject)
 
     val photo = createBitmap(width, height)

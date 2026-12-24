@@ -67,7 +67,7 @@ enum class Posture(val pose: Pose, val shots: Set<Shot>) {
     ),
     ARMS_CROSSED(
         pose(armL = -10f to 98f, armR = 10f to -104f, legL = -4f to -1f, legR = 6f to 2f),
-        setOf(Shot.FULL_BODY, Shot.HALF_BODY),
+        setOf(Shot.FULL_BODY, Shot.UPPER_BODY, Shot.HALF_BODY),
     ),
     WALKING(
         pose(armL = -16f to -2f, armR = 16f to 24f, legL = -9f to -4f, legR = 12f to -12f),
@@ -79,7 +79,12 @@ enum class Posture(val pose: Pose, val shots: Set<Shot>) {
     ),
     HAND_TO_CHIN(
         pose(armL = -12f to 92f, armR = 22f to -143f, legL = -5f to -1f, legR = 5f to 1f),
-        setOf(Shot.HALF_BODY, Shot.CLOSE_UP),
+        setOf(Shot.UPPER_BODY, Shot.HALF_BODY, Shot.CLOSE_UP),
+    ),
+    /** Also at a table, with the arms resting on it. */
+    HANDS_TOGETHER(
+        pose(armL = -14f to 68f, armR = 14f to -68f, legL = -4f to -1f, legR = 4f to 1f),
+        setOf(Shot.UPPER_BODY, Shot.HALF_BODY),
     );
 
     fun suits(shot: Shot) = (if (shot == Shot.SCENIC) Shot.FULL_BODY else shot) in shots

@@ -42,11 +42,13 @@ These are common portrait conventions written as rules in `Director.kt` and `Pos
 
 With nobody in view, it frames the place itself: level, with the horizon on a third of the picture. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. To see where they should stand before that, tap "Preview", or choose a shot under "More".
 
+Someone who sits, or whose legs are out of sight, is framed from head to waist with the place around them. When they look away from the camera, busy with something, they are left as they are, with more space on the side they look to.
+
 Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 
 ## Preview of the photo
 
-"Preview", or 🖼 on the smart guide, shows the photo to aim for over the whole screen, so you can hold it up for everyone. It takes what the camera sees, frames it the best way and draws a sample person in the suggested pose where yours should stand. Anyone already in the picture is smoothed over. A place or a group is only framed. The phone draws it by itself in a moment, so it is an illustration and not a real photo. After "Ask ChatGPT" it opens by itself with the new plan. ChatGPT cannot draw the picture, because OpenAI does not support images for apps that use your plan.
+"Preview", or 🖼 on the smart guide, shows the photo to aim for over the whole screen, so you can hold it up for everyone. It takes what the camera sees, frames it the best way and draws a sample person in the suggested pose where yours should stand. Anyone already in the picture is smoothed over. A place, a group or someone who looks best left alone is only framed. The phone draws it by itself in a moment, so it is an illustration and not a real photo. After "Ask ChatGPT" it opens by itself with the new plan. ChatGPT cannot draw the picture, because OpenAI does not support images for apps that use your plan.
 
 ## ChatGPT, optional
 
