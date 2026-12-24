@@ -150,6 +150,24 @@
     <string name="chatgpt_busy">ChatGPT gave no usable answer. Try again.</string>
     <string name="chatgpt_offline">No connection to ChatGPT</string>
     <string name="chatgpt_no_browser">No browser was found</string>
+    <string name="pictures_title">Real pictures of the best shot</string>
+    <string name="pictures_explain">ChatGPT can make the small picture in the corner from what your camera sees. That needs a paid ChatGPT plan and a second sign-in, called Codex, because OpenAI makes pictures for other apps only through Codex.</string>
+    <string name="pictures_using">Ready. “Ask ChatGPT” also makes a picture. It takes a minute or two and counts towards your plan. Hide the picture to go back to the quick one.</string>
+    <string name="pictures_waiting">Sign in on the page in your browser, then come back here.</string>
+    <string name="pictures_set_up">Set up pictures</string>
+    <string name="pictures_remove">Remove pictures</string>
+    <string name="pictures_ready">ChatGPT can make pictures now</string>
+    <string name="pictures_drawing">ChatGPT is making the picture. This takes a minute or two.</string>
+    <string name="pictures_busy">Drawing…</string>
+    <string name="pictures_cannot_start">Codex can\'t run on this phone. The quick picture still works.</string>
+    <string name="pictures_stopped">Codex stopped before it was done. Try again.</string>
+    <string name="pictures_offline">Codex could not reach OpenAI. Check the connection and try again.</string>
+    <string name="pictures_sign_in_failed">Signing in to Codex did not work. Please try again.</string>
+    <string name="pictures_signed_out">Codex is signed out. Please set up pictures again.</string>
+    <string name="pictures_free_plan">OpenAI makes pictures here only with a paid ChatGPT plan, and this account is on Free.</string>
+    <string name="pictures_outdated">OpenAI no longer accepts the Codex in this app. Install a newer Co Cam.</string>
+    <string name="pictures_none">ChatGPT did not make a picture. Try again.</string>
+    <string name="pictures_slow">ChatGPT took too long. Try again.</string>
     <string name="chatgpt_page">You can go back to Co Cam now.</string>
     <string name="chatgpt_open_app">Open Co Cam</string>
 

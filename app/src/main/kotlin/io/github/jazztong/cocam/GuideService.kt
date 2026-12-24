@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
@@ -38,6 +39,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.jazztong.cocam.cloud.wishFor
 import io.github.jazztong.cocam.coach.Operator
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Panel
@@ -68,6 +70,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var thumb: View? = null
     private var thumbShows by mutableStateOf<Sample?>(null)
     private var thumbWanted by mutableStateOf(true)
+
+    /** What ChatGPT made. It stays until it is hidden or asked for again, because it takes a while and costs usage. */
+    private var made: Sample? = null
     private val timing = SampleTiming()
     private var taking = false
     private var screenHeight = 0
@@ -187,6 +192,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         listOfNotNull(guide, card, sample, thumb).forEach(windows::removeView)
         thumb = null
         thumbShows = null
+        made = null
         timing.forget()
         taking = false
         guide = null
@@ -249,6 +255,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                             // The guide needs a few pictures to follow the new plan.
                             thumbWanted = true
                             timing.forget()
+                            if (ChatGpt.get(this).pictures.ready) main.postDelayed(::drawPicture, SAMPLE, PLAN_MS)
                         }
                     }
                 },
@@ -256,7 +263,10 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 onSample = {
                     thumbWanted = !thumbWanted
                     timing.forget()
-                    if (!thumbWanted) dropThumb()
+                    if (!thumbWanted) {
+                        made = null
+                        dropThumb()
+                    }
                 },
                 onDrag = { dy ->
                     val lowest = resources.displayMetrics.heightPixels * 0.8f
@@ -296,12 +306,49 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             timing.forget()
             return
         }
+        made?.let {
+            if (thumb == null) showThumb(it, now.area, reader)
+            return
+        }
         val look = reader.look() ?: return
         if (timing.due(now.advice, look, SystemClock.elapsedRealtime(), listOf(now.area, now.turn))) takeSample(reader)
     }
 
-    /** Hides the guide for a moment, to get a clean picture of the scene, and draws what it could become. */
-    private fun takeSample(reader: ScreenReader) {
+    /** Draws what the scene could become. */
+    private fun takeSample(reader: ScreenReader) = takeClean(reader) { from, picture ->
+        Thread {
+            val photo = if (from == null || picture == null) null else samplePhoto(picture, from.advice)
+            main.post {
+                // The guide may have been stopped in the meantime.
+                if (this.reader !== reader) return@post
+                taking = false
+                if (photo == null || from == null) timing.forget()
+                else if (thumbWanted && made == null) showThumb(Sample(photo, from.advice, from.turn), from.area, reader)
+            }
+        }.start()
+    }
+
+    /** Has ChatGPT make a picture of what the scene could become. */
+    private fun drawPicture() {
+        val reader = reader ?: return
+        if (taking || sample != null) {
+            main.postDelayed(::drawPicture, SAMPLE, TICK_MS)
+            return
+        }
+        takeClean(reader) { from, picture ->
+            taking = false
+            if (from == null) return@takeClean
+            ChatGpt.get(this).pictures.draw(picture, wishFor(from.advice)) {
+                if (this.reader !== reader) return@draw
+                thumbWanted = true
+                dropThumb()
+                made = Sample(it, from.advice, from.turn)
+            }
+        }
+    }
+
+    /** Hides the guide for a moment, to get a clean picture of the scene. The caller ends [taking]. */
+    private fun takeClean(reader: ScreenReader, use: (ScreenAdvice?, Bitmap?) -> Unit) {
         taking = true
         val area = seen?.area
         val onPicture = card.takeIf { area != null && (reader.covered?.endInclusive ?: 0f) > area.top + 0.01f }
@@ -317,16 +364,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             val from = seen
             val picture = reader.picture()
             hidden.forEach { it.visibility = View.VISIBLE }
-            Thread {
-                val photo = if (from == null || picture == null) null else samplePhoto(picture, from.advice)
-                main.post {
-                    // The guide may have been stopped in the meantime.
-                    if (this.reader !== reader) return@post
-                    taking = false
-                    if (photo == null || from == null) timing.forget()
-                    else if (thumbWanted) showThumb(Sample(photo, from.advice, from.turn), from.area, reader)
-                }
-            }.start()
+            use(from, picture)
         }
         whenClean()
     }

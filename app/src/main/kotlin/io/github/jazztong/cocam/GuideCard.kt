@@ -105,8 +105,8 @@ fun GuideCard(
     }
     val plan = @Composable {
         // ChatGPT chooses the shot itself, and there is no room for both.
-        if (chatGpt.connected) {
-            CardButton(if (chatGpt.asking) "…" else "AI", stringResource(R.string.chatgpt_ask), onAsk)
+        if (chatGpt.useful) {
+            CardButton(if (chatGpt.busy) "…" else "AI", stringResource(R.string.chatgpt_ask), onAsk)
         } else {
             val shotName = stringResource(shot.label)
             CardButton(shotName, stringResource(R.string.guide_shot, shotName)) {

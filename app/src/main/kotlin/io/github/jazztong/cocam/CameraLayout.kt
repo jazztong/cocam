@@ -141,7 +141,7 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
                 }
                 Chips {
                     NextPose(actions)
-                    state.chatGpt?.let { if (it.connected) AskChatGpt(it, actions.onAskChatGpt) }
+                    state.chatGpt?.let { if (it.useful) AskChatGpt(it, actions.onAskChatGpt) }
                     FilterChip(more, { more = !more }, { Text(stringResource(R.string.more)) })
                 }
                 Shutter(state, actions)
@@ -276,7 +276,7 @@ private fun Options(state: CameraState, actions: CameraActions, everything: Bool
         { Text(stringResource(R.string.option_auto_shutter)) },
     )
     state.chatGpt?.let {
-        if (everything && it.connected) AskChatGpt(it, actions.onAskChatGpt)
+        if (everything && it.useful) AskChatGpt(it, actions.onAskChatGpt)
         ChatGptAccount(it)
     }
 }

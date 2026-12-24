@@ -50,7 +50,7 @@ Two or more faces of similar size are framed as a group. The shot type, "Voice" 
 
 A small picture in the corner of the camera shows the photo to aim for, and is drawn again when the view or the plan changes. Tap it to make it large, so you can hold it up for everyone. "Preview", or 🖼 on the smart guide, hides it.
 
-It takes what the camera sees, frames it the best way and draws a sample person in the suggested pose where yours should stand. Anyone already in the picture is smoothed over. A place, a group or someone who looks best left alone is only framed. The phone draws it by itself in a moment, so it is an illustration and not a real photo. ChatGPT decides the plan behind it, but cannot draw the picture, because OpenAI does not support images for apps that use your plan. On the smart guide the lines disappear for half a second each time, to get a clean look at the scene.
+It takes what the camera sees, frames it the best way and draws a sample person in the suggested pose where yours should stand. Anyone already in the picture is smoothed over. A place, a group or someone who looks best left alone is only framed. The phone draws it by itself in a moment, so it is an illustration and not a real photo. On the smart guide the lines disappear for half a second each time, to get a clean look at the scene.
 
 ## Shot score
 
@@ -60,9 +60,15 @@ The number from 1 to 10 says how good the photo would be now, so you see every c
 
 "Connect ChatGPT" signs you in through your browser with [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and uses your own plan, so no API key is needed. "Ask ChatGPT" then sends one small copy of the picture and gets back a plan: the framing, where to stand, the poses and a tip. The live guidance towards that plan still runs on the phone. OpenAI decides which plans can be used this way.
 
+### Real pictures of the best shot
+
+With a paid ChatGPT plan, "Ask ChatGPT" can also make the picture in the corner from what the camera sees. It takes a minute or two and counts towards your plan. It stays until you hide it or ask again. If it fails, Co Cam says why and the quick picture stays.
+
+OpenAI makes pictures on your plan only through its own [Codex](https://github.com/openai/codex) program, so an unchanged copy of it is part of the app, and makes the app more than twice as large. "Set up pictures" under "ChatGPT" starts it and opens its sign-in page. This is a second sign-in, next to the one above. Codex runs only while you sign in or wait for a picture. It has no access to commands or plugins, and Co Cam lets it connect to OpenAI only.
+
 ## Privacy
 
-Without ChatGPT, everything runs on the phone. With it, a picture goes to OpenAI only when you tap "Ask ChatGPT". The sign-in is stored encrypted on the phone and "Disconnect" removes it.
+Without ChatGPT, everything runs on the phone. With it, a picture goes to OpenAI only when you tap "Ask ChatGPT". The sign-in is stored encrypted on the phone and "Disconnect" removes it. Codex keeps its own sign-in in the private storage of the app, not encrypted, and "Remove pictures" deletes it. Pictures made by ChatGPT are not saved.
 
 Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
 
@@ -79,7 +85,7 @@ The APK is signed with the debug key in this repository, so anyone can sign an u
 ```sh
 tools/sample-photos.sh              # photos of real places and people for the device tests
 ./gradlew :coach:test :cloud:test   # coaching rules and ChatGPT, no device needed
-./gradlew :app:assembleRelease      # APK
+./gradlew :app:assembleRelease      # APK, downloads Codex from npm
 ./gradlew :app:connectedControlDebugAndroidTest # detection and screens, on a device or emulator
 ```
 
@@ -89,4 +95,4 @@ The test photo is NASA's portrait of Eileen Collins, in the public domain.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). Codex, inside the APK, is by OpenAI under the [Apache License 2.0](app/src/main/assets/codex/LICENSE).

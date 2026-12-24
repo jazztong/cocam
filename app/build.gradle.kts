@@ -1,3 +1,7 @@
+import java.security.MessageDigest
+import java.util.Base64
+import javax.inject.Inject
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -45,9 +49,89 @@ android {
 
     buildFeatures { compose = true }
 
+    packaging {
+        jniLibs {
+            // Codex is a program, and Android can only start it from a file of its own.
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libcodex.so"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+/** OpenAI's own build of Codex, unchanged, as published on npm. */
+abstract class DownloadCodex : DefaultTask() {
+    @get:Input abstract val address: Property<String>
+    @get:Input abstract val sha512: Property<String>
+    @get:OutputFile abstract val archive: RegularFileProperty
+
+    @TaskAction
+    fun download() {
+        val file = archive.get().asFile
+        val digest = MessageDigest.getInstance("SHA-512")
+        java.security.DigestInputStream(uri(address.get()).toURL().openStream(), digest).use { input ->
+            file.outputStream().use(input::copyTo)
+        }
+        val found = Base64.getEncoder().encodeToString(digest.digest())
+        if (found != sha512.get()) {
+            file.delete()
+            throw GradleException("${address.get()} is not the expected file")
+        }
+    }
+
+    private fun uri(text: String) = java.net.URI(text)
+}
+
+/** Names the program like a library, because those are the only files that Android installs as programs. */
+abstract class PackCodex @Inject constructor(
+    private val archives: ArchiveOperations, private val files: FileSystemOperations,
+) : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val archive: RegularFileProperty
+    @get:Input abstract val abi: Property<String>
+    @get:OutputDirectory abstract val libraries: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        files.sync {
+            from(archives.tarTree(archives.gzip(archive))) {
+                include("package/vendor/*/bin/codex")
+                eachFile { path = "${abi.get()}/libcodex.so" }
+                includeEmptyDirs = false
+            }
+            into(libraries)
+        }
+    }
+}
+
+val codexVersion = "0.180.0"
+
+fun codex(abi: String, platform: String, hash: String) = abi to tasks.register<DownloadCodex>("downloadCodex-$platform") {
+    address = "https://registry.npmjs.org/@openai/codex/-/codex-$codexVersion-$platform.tgz"
+    sha512 = hash
+    archive = layout.buildDirectory.file("codex/$codexVersion-$platform.tgz")
+}
+
+val phoneCodex = codex(
+    "arm64-v8a", "linux-arm64", "8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA==",
+)
+
+/** For the emulator that runs the device tests. */
+val emulatorCodex = codex(
+    "x86_64", "linux-x64", "J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg==",
+)
+
+androidComponents {
+    onVariants { variant ->
+        val (platform, download) = if (variant.buildType == "release") phoneCodex else emulatorCodex
+        val pack = tasks.register<PackCodex>("pack${variant.name.replaceFirstChar(Char::uppercase)}Codex") {
+            archive = download.flatMap { it.archive }
+            abi = platform
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(pack, PackCodex::libraries)
     }
 }
 

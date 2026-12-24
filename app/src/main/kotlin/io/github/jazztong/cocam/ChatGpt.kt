@@ -32,6 +32,13 @@ class ChatGpt private constructor(private val context: Context) {
     var asking by mutableStateOf(false)
         private set
 
+    /** Makes real pictures of the best shot, once that is set up too. */
+    val pictures by lazy { Pictures(context, openPage = ::openBrowser) }
+
+    /** Whether there is anything to ask. */
+    val useful get() = connected || pictures.ready
+    val busy get() = asking || pictures.drawing
+
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val account by lazy { Account(Web, SealedVault(context)) }
@@ -51,7 +58,7 @@ class ChatGpt private constructor(private val context: Context) {
                 val loopback = Loopback(page()).also { mine = it }
                 main.post { waiting = loopback }
                 val pending = account.begin(loopback.redirectUri)
-                main.post { openBrowser(pending.url) }
+                main.post { if (!openBrowser(pending.url)) loopback.close() }
                 val answer = loopback.await(pending)
                 account.finish(pending, answer)
                 adviser.forgetModel()
@@ -65,7 +72,9 @@ class ChatGpt private constructor(private val context: Context) {
             } finally {
                 mine?.close()
                 main.post {
-                    if (mine === waiting) context.stopService(Intent(context, SignInService::class.java))
+                    if (mine === waiting && !pictures.signingIn) {
+                        context.stopService(Intent(context, SignInService::class.java))
+                    }
                 }
                 report()
             }
@@ -81,14 +90,15 @@ class ChatGpt private constructor(private val context: Context) {
         <script>location = "cocam://back"</script>
     """.trimIndent()
 
-    private fun openBrowser(url: String) {
+    private fun openBrowser(url: String): Boolean {
         // Keeps this app awake behind the browser, so that it can hear the answer.
         context.startForegroundService(Intent(context, SignInService::class.java))
-        try {
+        return try {
             context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
         } catch (_: ActivityNotFoundException) {
             say(R.string.chatgpt_no_browser)
-            waiting?.close()
+            false
         }
     }
 
@@ -104,33 +114,36 @@ class ChatGpt private constructor(private val context: Context) {
     /**
      * Sends one small copy of the picture and lets the answer lead the guide.
      *
-     * @param onPlan called on the main thread when the guide follows the answer
+     * @param onEnd called on the main thread when the guide follows the answer, or when there is none
      */
-    fun ask(picture: Bitmap?, guide: Guide, onPlan: () -> Unit) {
-        if (picture == null || asking) return
+    fun ask(picture: Bitmap?, guide: Guide, onEnd: () -> Unit) {
+        if (picture == null || busy) return
+        if (!connected) {
+            onEnd()
+            return
+        }
         asking = true
         val aim = guide.aim
         worker.execute {
             try {
                 guide.follow(adviser.plan(small(picture)), aim)
-                main.post(onPlan)
             } catch (e: CloudException) {
                 explain(e)
             } catch (e: IOException) {
                 Log.w(TAG, "No answer", e)
                 say(R.string.chatgpt_offline)
             } finally {
-                main.post { asking = false }
+                main.post {
+                    asking = false
+                    onEnd()
+                }
                 report()
             }
         }
     }
 
     private fun small(picture: Bitmap): ByteArray {
-        val scale = LONG_SIDE.toFloat() / max(picture.width, picture.height)
-        val copy = if (scale >= 1) picture
-        else picture.scale((picture.width * scale).roundToInt(), (picture.height * scale).roundToInt())
-        return ByteArrayOutputStream().also { copy.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        return ByteArrayOutputStream().also { smaller(picture).compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     }
 
     private fun report() {
@@ -158,9 +171,15 @@ class ChatGpt private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "CoCam"
-        private const val LONG_SIDE = 1024
         private var instance: ChatGpt? = null
 
         fun get(context: Context) = instance ?: ChatGpt(context.applicationContext).also { instance = it }
     }
+}
+
+/** Sharp enough for ChatGPT, and quick to send. */
+fun smaller(picture: Bitmap): Bitmap {
+    val scale = 1024f / max(picture.width, picture.height)
+    return if (scale >= 1) picture
+    else picture.scale((picture.width * scale).roundToInt(), (picture.height * scale).roundToInt())
 }

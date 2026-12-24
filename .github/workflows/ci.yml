@@ -57,6 +57,8 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7
+          # Codex alone takes more than 300 MB once installed.
+          disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           disable-animations: true
           # A slow emulator shows "isn't responding" boxes of its own over the app.

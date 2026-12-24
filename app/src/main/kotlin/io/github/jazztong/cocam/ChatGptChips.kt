@@ -1,7 +1,14 @@
 package io.github.jazztong.cocam
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -9,26 +16,43 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun AskChatGpt(chatGpt: ChatGpt, onAsk: () -> Unit) = AssistChip(
     onAsk,
-    { Text(stringResource(if (chatGpt.asking) R.string.chatgpt_asking else R.string.chatgpt_ask)) },
-    enabled = !chatGpt.asking,
+    {
+        val label = when {
+            chatGpt.asking -> R.string.chatgpt_asking
+            chatGpt.pictures.drawing -> R.string.pictures_busy
+            else -> R.string.chatgpt_ask
+        }
+        Text(stringResource(label))
+    },
+    enabled = !chatGpt.busy,
 )
 
-/** Connects ChatGPT, and disconnects it. */
+/** Connects ChatGPT, for plans and for pictures, and disconnects it. */
 @Composable
 fun ChatGptAccount(chatGpt: ChatGpt) {
     var explaining by remember { mutableStateOf(false) }
-    val label = if (chatGpt.connected) R.string.chatgpt else R.string.chatgpt_connect
+    val label = if (chatGpt.useful) R.string.chatgpt else R.string.chatgpt_connect
     AssistChip({ explaining = true }, { Text(stringResource(label)) })
     if (!explaining) return
     AlertDialog(
         onDismissRequest = { explaining = false },
         title = { Text(stringResource(R.string.chatgpt)) },
-        text = { Text(stringResource(if (chatGpt.connected) R.string.chatgpt_using else R.string.chatgpt_explain)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(if (chatGpt.connected) R.string.chatgpt_using else R.string.chatgpt_explain))
+                HorizontalDivider()
+                PictureSetUp(chatGpt.pictures)
+            }
+        },
         confirmButton = {
             TextButton({
                 explaining = false
@@ -41,4 +65,30 @@ fun ChatGptAccount(chatGpt: ChatGpt) {
             }
         },
     )
+}
+
+@Composable
+private fun PictureSetUp(pictures: Pictures) {
+    Text(stringResource(R.string.pictures_title), fontWeight = FontWeight.Bold)
+    Text(
+        stringResource(
+            when {
+                pictures.signingIn -> R.string.pictures_waiting
+                pictures.ready -> R.string.pictures_using
+                else -> R.string.pictures_explain
+            },
+        ),
+    )
+    pictures.problem?.let {
+        Text(stringResource(it), color = Adjust)
+        // For a report, because this can fail in ways that only show on one kind of phone.
+        if (pictures.detail.isNotBlank()) {
+            SelectionContainer { Text(pictures.detail, fontSize = 11.sp, lineHeight = 14.sp) }
+        }
+    }
+    when {
+        pictures.signingIn -> OutlinedButton(pictures::cancel) { Text(stringResource(R.string.guide_cancel)) }
+        pictures.ready -> OutlinedButton(pictures::remove) { Text(stringResource(R.string.pictures_remove)) }
+        else -> OutlinedButton(pictures::setUp) { Text(stringResource(R.string.pictures_set_up)) }
+    }
 }

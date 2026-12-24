@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,10 +27,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.jazztong.cocam.cloud.wishFor
 import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -75,6 +78,7 @@ fun CameraScreen() {
     }
 
     val chatGpt = remember { ChatGpt.get(context) }
+    val scope = rememberCoroutineScope()
     val startGuide = rememberGuideStarter()
     var sample by remember { mutableStateOf<Sample?>(null) }
     val advice = session.advice
@@ -110,13 +114,17 @@ fun CameraScreen() {
     val timing = remember { SampleTiming() }
     var thumbShown by rememberSaveable { mutableStateOf(true) }
     var thumb by remember { mutableStateOf<Sample?>(null) }
+    // What ChatGPT made stays until it is hidden or asked for again, because it takes a while and costs usage.
+    var made by remember { mutableStateOf<Sample?>(null) }
     LaunchedEffect(thumbShown, sample == null) {
         if (!thumbShown) {
             thumb = null
+            made = null
             timing.forget()
         }
         while (thumbShown && sample == null) {
             delay(400)
+            if (made != null) continue
             val now = session.advice ?: continue
             val picture = previewView.bitmap ?: continue
             if (timing.due(now, lookOf(picture), SystemClock.elapsedRealtime())) {
@@ -141,7 +149,7 @@ fun CameraScreen() {
             saving = session.saving,
             notice = session.notice,
             chatGpt = chatGpt,
-            sample = thumb,
+            sample = made ?: thumb,
             sampleShown = thumbShown,
         ),
         actions = CameraActions(
@@ -160,10 +168,20 @@ fun CameraScreen() {
                 chatGpt.ask(previewView.bitmap, session.guide) {
                     thumbShown = true
                     timing.forget()
+                    if (chatGpt.pictures.ready) scope.launch {
+                        // The guide needs a few pictures to follow the new plan.
+                        delay(PLAN_MS)
+                        val now = session.advice ?: return@launch
+                        made = null
+                        chatGpt.pictures.draw(previewView.bitmap, wishFor(now)) {
+                            made = Sample(it, now)
+                            thumbShown = true
+                        }
+                    }
                 }
             },
             onSample = { thumbShown = it },
-            onOpenSample = { sample = thumb },
+            onOpenSample = { sample = made ?: thumb },
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },
@@ -173,6 +191,9 @@ fun CameraScreen() {
         SampleScreen(it) { sample = null }
     }
 }
+
+/** Until the guide follows a new plan. */
+const val PLAN_MS = 1500L
 
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {
