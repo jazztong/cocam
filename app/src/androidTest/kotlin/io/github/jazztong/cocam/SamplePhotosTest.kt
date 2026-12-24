@@ -8,6 +8,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
@@ -35,33 +37,97 @@ class SamplePhotosTest {
 
     @Test
     fun guidesOnSamplePhotos() {
-        val names = assets.list("samples").orEmpty().sorted()
-        assumeTrue("no sample photos", names.isNotEmpty())
+        val names = names()
         val lines = mutableListOf<String>()
         val wrong = mutableListOf<String>()
         for (name in names) {
             val photo = load(name)
-            val advice = guide(photo)
-            val right = when (name.substringBefore('_')) {
-                "empty" -> advice.shot == Shot.VIEW && advice.withPerson == null
-                "person" -> advice.subject != null && advice.shot != Shot.GROUP
-                "group" -> advice.shot == Shot.GROUP && advice.subject != null
-                else -> true
+            val upright = if (photo.width > photo.height) photo.upright() else null
+            for ((what, picture) in listOfNotNull(name to photo, upright?.let { "$name upright" to it })) {
+                val advice = PersonDetector(executor).use { look(Guide(23f, drawsOnPicture = false), it, picture, 0L) }
+                lines += describe(what, advice) + "\n  " + dump(picture)
+                // Cut to a tall picture, the people can be out of it.
+                if (what == name) wrong += faults(name, picture, advice)
             }
-            // Only one of them was taken at sunset.
-            if (advice.shot == Shot.VIEW && advice.sunset != ("sunset" in name)) wrong += "$name sunset=${advice.sunset}"
-            if (samplePhoto(photo, advice) == null) wrong += "$name has no preview"
-            val line = "$name ${advice.scene} ${advice.shot} ${advice.mode} ${advice.instruction.move} " +
-                "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
-                "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture}"
-            lines += line
-            if (!right) wrong += line
         }
+        save("samples.txt", lines)
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** The same guide goes from one place to the next, as on a day out. */
+    @Test
+    fun followsWhenThePlaceChanges() {
+        val names = names()
+        val day = listOf(
+            "empty_beach", "person_suit", "group_three_friends", "empty_night_street", "person_skier", "empty_sunset",
+            "empty_cake", "person_phone", "empty_mountain", "group_sofa", "empty_bedroom",
+        ).map { "$it.jpg" }
+        assumeTrue("not all photos", names.containsAll(day))
+        val guide = Guide(23f, drawsOnPicture = false)
+        val lines = mutableListOf<String>()
+        val wrong = mutableListOf<String>()
+        PersonDetector(executor).use { detector ->
+            for ((i, name) in day.withIndex()) {
+                val photo = load(name)
+                val advice = look(guide, detector, photo, i * ROUNDS * ROUND_MS)
+                lines += describe(name, advice)
+                wrong += faults(name, photo, advice)
+            }
+        }
+        save("sequence.txt", lines)
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private fun names() = assets.list("samples").orEmpty().sorted().also { assumeTrue("no sample photos", it.isNotEmpty()) }
+
+    private fun faults(name: String, photo: Bitmap, advice: Advice): List<String> {
+        val right = when (name.substringBefore('_')) {
+            "empty" -> advice.shot == Shot.VIEW && advice.withPerson == null
+            "person" -> advice.subject != null && advice.shot != Shot.GROUP
+            "group" -> advice.shot == Shot.GROUP && advice.subject != null
+            else -> true
+        }
+        return listOfNotNull(
+            describe(name, advice).takeIf { !right },
+            "$name sunset=${advice.sunset}".takeIf { advice.shot == Shot.VIEW && advice.sunset != ("sunset" in name) },
+            "$name has no preview".takeIf { samplePhoto(photo, advice) == null },
+        )
+    }
+
+    private fun describe(name: String, advice: Advice) =
+        "$name ${advice.scene} ${advice.shot} ${advice.mode} ${advice.instruction.move} " +
+            "light=${advice.lightTip} candid=${advice.candid} sunset=${advice.sunset} zoom=${advice.zoom} " +
+            "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
+            "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture}"
+
+    private fun save(name: String, lines: List<String>) {
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
             File(it).mkdirs()
-            File(it, "samples.txt").writeText(lines.joinToString("\n"))
+            File(it, name).writeText(lines.joinToString("\n"))
         }
-        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** The middle of a wide picture, as the phone sees it when held upright. */
+    private fun Bitmap.upright(): Bitmap {
+        val wide = height * 3 / 4
+        return Bitmap.createBitmap(this, (width - wide).coerceAtLeast(0) / 2, 0, minOf(wide, width), height)
+    }
+
+    /** What the detectors saw, to find out why the advice is what it is. */
+    private fun dump(photo: Bitmap): String {
+        val image = InputImage.fromBitmap(photo, 0)
+        val poses = PoseDetection.getClient(
+            PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build(),
+        )
+        val pose = poses.use { Tasks.await(it.process(image), 60, TimeUnit.SECONDS) }
+        val people = PersonDetector(executor).use { Tasks.await(it.detect(image), 60, TimeUnit.SECONDS) }
+        val faces = people.faces.joinToString(";") { "%s,%.0f,%.2f".format(it.box.short(), it.yawDeg, it.eyesOpen ?: -1f) }
+        val marks = pose.allPoseLandmarks.joinToString(";") {
+            "%.3f,%.3f,%.2f".format(it.position.x / photo.width, it.position.y / photo.height, it.inFrameLikelihood)
+        }
+        return "faces=$faces|labels=${people.labels}|pose=$marks"
     }
 
     private fun Box?.short() = this?.run { "%.2f,%.2f,%.2f,%.2f".format(left, top, right, bottom) }
@@ -73,18 +139,18 @@ class SamplePhotosTest {
     }
 
     /** Holds the camera still on the photo for a few seconds. */
-    private fun guide(photo: Bitmap): Advice {
-        val guide = Guide(23f, drawsOnPicture = false)
+    private fun look(guide: Guide, detector: PersonDetector, photo: Bitmap, startMs: Long): Advice {
         val picture = brightnessOf(photo)
         val sunset = Sunset.find { x, y -> photo[(x * photo.width).toInt(), (y * photo.height).toInt()] }
         val aspect = photo.width.toFloat() / photo.height
-        val executor = Executors.newSingleThreadExecutor()
-        return PersonDetector(executor).use { detector ->
-            (0 until 25).map {
-                val people = Tasks.await(detector.detect(InputImage.fromBitmap(photo, 0)), 60, TimeUnit.SECONDS)
-                guide.advise(people, picture, sunset, Tilt(0f, 0f), it * 150L, aspect, zoom = 1f, maxZoom = 3f)
-            }.last()
-        }
+        val image = InputImage.fromBitmap(photo, 0)
+        // The picture stays the same, and so does what is found in it after a few looks.
+        val looks = (0 until LOOKS).map { Tasks.await(detector.detect(image), 60, TimeUnit.SECONDS) }
+        val labels = looks.lastOrNull { it.labels != null }?.labels
+        return (0 until ROUNDS).map {
+            val people = looks[minOf(it, LOOKS - 1)].copy(labels = labels?.takeIf { _ -> it % 4 == 0 })
+            guide.advise(people, picture, sunset, Tilt(0f, 0f), startMs + it * ROUND_MS, aspect, zoom = 1f, maxZoom = 3f)
+        }.last()
     }
 
     private fun brightnessOf(photo: Bitmap): Brightness {
@@ -92,5 +158,10 @@ class SamplePhotosTest {
         photo.getPixels(pixels, 0, photo.width, 0, 0, photo.width, photo.height)
         val green = ByteArray(pixels.size) { (pixels[it] shr 8).toByte() }
         return Brightness.fromLuma(ByteBuffer.wrap(green), photo.width, photo.height, photo.width, 1, 0)
+    }
+    private companion object {
+        const val LOOKS = 6
+        const val ROUNDS = 25
+        const val ROUND_MS = 150L
     }
 }
