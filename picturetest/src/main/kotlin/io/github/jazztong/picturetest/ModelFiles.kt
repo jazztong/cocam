@@ -42,7 +42,17 @@ class ModelFiles(private val folder: File) {
             val done = File(folder, part.name)
             if (done.length() != part.size) {
                 val partial = File(folder, part.name + ".part")
-                if (partial.length() < part.size) download(part, partial) { progress((before + it) / MB, all / MB) }
+                var left = 6
+                while (partial.length() < part.size) {
+                    try {
+                        download(part, partial) { progress((before + it) / MB, all / MB) }
+                        break
+                    } catch (e: IOException) {
+                        // A short gap in the connection should not stop a long download.
+                        if (--left == 0) throw IOException("The connection was lost (${e.message}). What arrived is kept", e)
+                        Thread.sleep(5_000)
+                    }
+                }
                 if (partial.length() != part.size || sha256(partial) != part.sha256) {
                     partial.delete()
                     throw IOException("${part.name} arrived damaged. Try again.")

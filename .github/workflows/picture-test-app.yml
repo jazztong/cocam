@@ -60,9 +60,11 @@ jobs:
           cores: 4
           ram-size: 8192M
           disk-size: 10G
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1
           disable-animations: true
-          script: ./gradlew :picturetest:connectedDebugAndroidTest --stacktrace
+          script: |
+            adb shell ping -c 1 -W 5 huggingface.co || true
+            ./gradlew :picturetest:connectedDebugAndroidTest --stacktrace
       - name: Publish screenshots
         if: always()
         run: |

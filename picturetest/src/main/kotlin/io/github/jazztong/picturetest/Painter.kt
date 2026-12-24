@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.system.Os
@@ -27,6 +28,7 @@ class Drawing(val picture: Bitmap, val seconds: List<Pair<String, Double>>) {
 }
 
 /** The model, loaded onto one chip. Loading takes long, so keep it for the next picture. */
+@SuppressLint("HalfFloat") // The buffers hold half floats as shorts, which is how the runtime wants them.
 class Painter(private val context: Context, files: ModelFiles, private val chip: Chip, say: (String) -> Unit) :
     AutoCloseable {
     private val environment = OrtEnvironment.getEnvironment()
