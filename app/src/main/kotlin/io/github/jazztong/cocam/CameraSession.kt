@@ -151,6 +151,7 @@ class CameraSession(private val context: Context) {
         saving = true
         notice = context.getString(R.string.saving)
         var settled = false
+        var copyUri: Uri? = null // Only touched on the worker.
 
         fun useCopy(reason: String) {
             if (settled) return
@@ -159,6 +160,7 @@ class CameraSession(private val context: Context) {
             worker.execute {
                 try {
                     val uri = store.save(copy ?: throw IOException("no preview"))
+                    copyUri = uri
                     saved(uri, context.getString(R.string.saved_copy, reason))
                 } catch (e: Exception) {
                     Log.e(TAG, "Copy not saved", e)
@@ -174,10 +176,13 @@ class CameraSession(private val context: Context) {
         try {
             capture.takePicture(output, main, object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                    // Even after a copy was saved, a late photo is the better one to show.
                     settled = true
                     val uri = result.savedUri
-                    worker.execute { saved(uri, context.getString(R.string.saved)) }
+                    worker.execute {
+                        // The photo came after all, only late, and is better than the copy.
+                        copyUri?.let { store.resolver.delete(it, null, null) }
+                        saved(uri, context.getString(R.string.saved))
+                    }
                 }
 
                 override fun onError(e: ImageCaptureException) {
