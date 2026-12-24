@@ -67,13 +67,14 @@ with torch.no_grad():
         embeds[name], mask = pipe.encode_prompt("edit", [text], "cpu", torch.float32, image=blank)
         note(name, tuple(embeds[name].shape), "all used", bool(mask.all()))
         embeds[name][0].numpy().astype("<f2").tofile(out / f"{name}.f16")
-pipe.text_encoder = None
+# Its layers are no longer needed, and take most of the memory.
+pipe.text_encoder.model.language_model.layers = torch.nn.ModuleList()
+pipe.text_encoder.model.visual.blocks = torch.nn.ModuleList()
 
 # Watch the original draw, to learn the exact inputs of every step.
 calls = []
 pipe.unet.register_forward_hook(
     lambda m, a, k, o: calls.append((a, k, o[0].detach().clone())), with_kwargs=True)
-pipe.text_encoder = torch.nn.Linear(1, 1)
 pipe.encode_prompt = lambda *a, **k: (embeds["man_right"], torch.ones(embeds["man_right"].shape[:2], dtype=torch.long))
 original = pipe(prompt="x", image=photo, num_inference_steps=4, generator=torch.Generator().manual_seed(42)).images[0]
 original.save(out / "phone_original.jpg", quality=90)
@@ -92,18 +93,23 @@ types = {"tensor(float16)": np.float16, "tensor(float)": np.float32, "tensor(int
          "tensor(bool)": np.bool_}
 
 
+def pad(v):
+    """The phone's chip wants one fixed length, so the app fills up to 320 words that the mask hides."""
+    return torch.cat([v, torch.zeros((v.shape[0], 320 - v.shape[1], *v.shape[2:]), dtype=v.dtype)], dim=1)
+
+
 def feed(call_args, call_kwargs):
     fed = {}
     for i in unet.get_inputs():
         low = i.name.lower()
         if "mask" in low:
-            v = call_kwargs["encoder_attention_mask"]
+            v = pad(call_kwargs["encoder_attention_mask"])
         elif "time_id" in low:
             v = call_kwargs["added_cond_kwargs"]["time_ids"]
         elif "step" in low:
             v = call_kwargs.get("timestep", call_args[1] if len(call_args) > 1 else None)
         elif "encoder" in low or "text" in low or "prompt" in low or "context" in low:
-            v = call_kwargs["encoder_hidden_states"]
+            v = pad(call_kwargs["encoder_hidden_states"])
         else:
             v = call_args[0]
         v = v.numpy().astype(types[i.type])

@@ -27,9 +27,6 @@ jobs:
           pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0 onnx onnxruntime
           pip freeze | grep -i -E 'torch|diffusers|transformers'
           python -c "import diffusers; diffusers.DreamLiteMobilePipeline"
-      - run: |
-          for v in 1.29.0 1.26.0; do curl -sfL https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/$v/onnxruntime-android-qnn-$v.pom | grep -A5 "<dependency>" || true; curl -sfL -o q.aar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/$v/onnxruntime-android-qnn-$v.aar; unzip -l q.aar; done
-          curl -sfL -o r.aar https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar; unzip -l r.aar
       - run: python trial/phone_files.py
       - name: Publish pictures
         if: always()
