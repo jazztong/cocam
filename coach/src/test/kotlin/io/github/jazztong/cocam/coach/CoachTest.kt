@@ -405,6 +405,13 @@ class PersonFilterTest {
     @Test fun `a body without a face is not a person`() =
         assertNull(PersonFilter().check(body(0.5f), listOf(face(0.9f)), 0))
 
+    @Test fun `legs squeezed under a large face are not believed`() {
+        // The torso would be shorter than the face is high.
+        val large = Face(Box(0.35f, 0.15f, 0.65f, 0.45f))
+        assertNull(PersonFilter().check(body(0.5f), listOf(large), 0)!!.hip)
+        assertTrue(PersonFilter().check(body(0.5f), listOf(face(0.5f)), 0)!!.hip != null)
+    }
+
     @Test fun `someone who turns away stays a person`() {
         val filter = PersonFilter()
         assertTrue(filter.check(body(0.5f), listOf(face(0.5f)), 0) != null)

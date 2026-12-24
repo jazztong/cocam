@@ -12,7 +12,7 @@ class PersonFilter {
 
     fun check(body: Body?, faces: List<Face>, timeMs: Long): Body? {
         if (body == null) return null
-        val hasFace = faces.any {
+        val face = faces.firstOrNull {
             val x = it.box.width / 2
             val y = it.box.height / 2
             body.eye.x in it.box.left - x..it.box.right + x && body.eye.y in it.box.top - y..it.box.bottom + y
@@ -21,13 +21,25 @@ class PersonFilter {
         val followed = known != null &&
             abs(known.eye.x - body.eye.x) < 0.12f && abs(known.eye.y - body.eye.y) < 0.12f &&
             body.shoulderWidth < known.shoulderWidth * 1.8f
-        if (!hasFace && !followed) return null
+        if (face == null && !followed) return null
         last = body
         lastMs = timeMs
-        return body
+        return if (face != null && hasInventedLegs(body, face)) withoutLegs(body) else body
+    }
+
+    /** When a picture ends at the waist, the detector may squeeze hips and legs into it all the same. */
+    private fun hasInventedLegs(body: Body, face: Face): Boolean {
+        val hip = body.hip ?: return false
+        return hip.y - body.shoulder.y < face.box.height * TORSO_IN_FACES * 0.6f
+    }
+
+    private fun withoutLegs(body: Body): Body {
+        fun Side.cut() = copy(hip = null, knee = null, ankle = null)
+        return body.copy(hip = null, ankle = null, left = body.left?.cut(), right = body.right?.cut())
     }
 
     private companion object {
         const val FOLLOW_MS = 700L
+        const val TORSO_IN_FACES = 2.45f
     }
 }
