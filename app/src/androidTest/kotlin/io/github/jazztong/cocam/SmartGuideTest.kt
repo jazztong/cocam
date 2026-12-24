@@ -46,6 +46,7 @@ class SmartGuideTest {
 
     @Before
     fun allow() {
+        closeSystemBoxes()
         // Stands in for the two consent screens, which look different on every phone.
         device.executeShellCommand("appops set $app SYSTEM_ALERT_WINDOW allow")
         device.executeShellCommand("appops set $app PROJECT_MEDIA allow")

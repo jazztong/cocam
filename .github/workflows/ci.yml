@@ -57,15 +57,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           disable-animations: true
           # A slow emulator shows "isn't responding" boxes of its own over the app.
+          # The setting is read when the screen changes.
           script: |
             adb shell settings put global hide_error_dialogs 1
+            adb shell wm density 421
+            adb shell wm density reset
             ./gradlew :app:connectedDebugAndroidTest --stacktrace
       - name: Show failed tests
         if: failure()
         run: grep -rh -A12 "<failure" app/build/outputs/androidTest-results/connected || true
-      # The README shows these, so they always match the app.
+      # The README shows the ones from master, so they always match the released app.
       - name: Publish screenshots
         if: always() && !github.event.pull_request.head.repo.fork
+        env:
+          BRANCH: screenshots${{ github.event.number && format('-pr-{0}', github.event.number) }}
         run: |
           mkdir /tmp/screenshots
           find app/build/outputs/connected_android_test_additional_output -name '*.png' -exec cp {} /tmp/screenshots \;
@@ -74,7 +79,7 @@ jobs:
           git init -q -b screenshots
           git add .
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screenshots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/$BRANCH"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

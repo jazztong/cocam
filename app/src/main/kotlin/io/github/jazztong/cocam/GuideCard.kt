@@ -90,16 +90,18 @@ fun GuideCard(
                 Text(
                     advice?.let(resources::instruction) ?: stringResource(R.string.stand_here),
                     color = color, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 3,
                 )
-                advice?.let { resources.detail(it) ?: resources.planText(it) }?.let {
-                    Text(it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp)
+                advice?.let { resources.detail(it) ?: it.posture?.let { pose -> resources.getString(pose.label) } }?.let {
+                    // The card must stay clear of the picture below it.
+                    Text(it, color = Color.LightGray, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2)
                 }
             }
             // Kept off the picture, where it could be taken for a real person.
             val pose = advice?.pose
             val nextPose = stringResource(R.string.next_pose)
             Box(
-                Modifier.size(44.dp, 72.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
+                Modifier.size(36.dp, 62.dp).border(1.dp, Color.DarkGray, RoundedCornerShape(10.dp))
                     .clickable(role = Role.Button, onClick = onNextPose)
                     .semantics { contentDescription = nextPose }.padding(4.dp),
                 Alignment.Center,

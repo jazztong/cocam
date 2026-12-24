@@ -35,6 +35,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +47,9 @@ class ScreenTest {
     val camera: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+
+    @Before
+    fun clear() = closeSystemBoxes()
 
     @After
     fun resetDisplay() {
@@ -158,6 +162,12 @@ class ScreenTest {
             }
         }
     }
+}
+
+/** The emulator reports its own slow apps in a box that covers ours. */
+fun closeSystemBoxes() {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    device.findObject(By.res("android:id/aerr_close"))?.click()
 }
 
 fun saveScreenshot(name: String) {
