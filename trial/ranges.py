@@ -10,7 +10,21 @@ from common import WORDS, describe, feed, model
 
 path = model()
 proto = onnx.load(path)
-types = {v.name: v.type.tensor_type.elem_type for v in onnx.shape_inference.infer_shapes(proto).graph.value_info}
+# The weights stay out of this, or the machine runs out of memory.
+light = onnx.ModelProto()
+light.opset_import.extend(proto.opset_import)
+light.ir_version = proto.ir_version
+light.graph.name = "light"
+light.graph.node.extend(proto.graph.node)
+light.graph.input.extend(proto.graph.input)
+light.graph.output.extend(proto.graph.output)
+for weight in proto.graph.initializer:
+    if weight.ByteSize() < 1000:
+        light.graph.initializer.append(weight)
+    else:
+        light.graph.input.append(helper.make_tensor_value_info(weight.name, weight.data_type, weight.dims))
+types = {v.name: v.type.tensor_type.elem_type for v in onnx.shape_inference.infer_shapes(light).graph.value_info}
+del light
 names = {}
 for node in list(proto.graph.node):
     if node.op_type in ("Pow", "ReduceMean", "ReduceSum", "MatMul", "Mul", "Add", "Conv", "Div", "Gemm", "Softmax"):
@@ -26,6 +40,7 @@ for node in list(proto.graph.node):
 print("kinds", collections.Counter(n.op_type for n in proto.graph.node).most_common(12))
 print("casts", collections.Counter((a.i, "to") for n in proto.graph.node if n.op_type == "Cast" for a in n.attribute))
 onnx.save(proto, "/tmp/ranges.onnx")
+del proto
 options = ort.SessionOptions()
 options.add_free_dimension_override_by_name("seq_len", WORDS)
 options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL

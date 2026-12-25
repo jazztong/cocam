@@ -15,27 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  processor:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
-      - run: python trial/processor.py
-
   aichip:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pieces: [6, 12]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -q onnxruntime-qnn onnx huggingface_hub
-      - run: python trial/aichip.py
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
+      - run: python trial/aichip.py ${{ matrix.pieces }}
 
   ranges:
     runs-on: ubuntu-24.04
@@ -45,5 +38,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
       - run: python trial/ranges.py

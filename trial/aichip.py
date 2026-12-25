@@ -1,64 +1,78 @@
-"""Prepares the model for the phone's AI chip (Snapdragon 8 Elite) on this machine, to see what it refuses and
-how much memory that takes. The prepared files hold the weights, so they are thrown away with the machine."""
-import collections
-import glob
+"""Prepares the pieces for the phone's AI chip (Snapdragon 8 Elite) on this machine, to see how much memory that takes,
+and runs them in Qualcomm's simulator. The prepared files hold the weights, so they are thrown away with the machine."""
 import os
+import pickle
 import resource
 import subprocess
 import sys
 import time
 
-import onnx
+import numpy as np
 import onnxruntime as ort
 
-from common import WORDS, model
+from common import describe, feed, model
+from pieces import cut
 
-if len(sys.argv) == 1:
-    for way in ("whole", "mixed"):
-        try:
-            with open(f"/tmp/{way}.log", "w") as log:
-                subprocess.run([sys.executable, __file__, way], timeout=1500, stdout=log, stderr=log)
-        except subprocess.TimeoutExpired:
-            print(way, "took more than 25 minutes", flush=True)
-        print(f"==== {way}", flush=True)
-        os.system(f"grep -aE '^RESULT' /tmp/{way}.log; echo ...; "
-                  f"grep -aiE 'error|fail|not support|unsupported|reject' /tmp/{way}.log | cut -c1-400 | sort | uniq -c | sort -rn | head -40; "
-                  f"echo ...; tail -n 15 /tmp/{way}.log | cut -c1-600")
-        if way == "whole" and "RESULT done" in open("/tmp/whole.log", errors="replace").read():
-            break
+
+def closeness(a, b):
+    a, b = a.astype(np.float64), b.astype(np.float64)
+    return f"off by {np.sqrt(np.mean((a - b) ** 2)) / (b.std() + 1e-9):.4f} of the spread, broken {int((~np.isfinite(a)).sum())}"
+
+
+if len(sys.argv) == 2:
+    folder = "/tmp/pieces"
+    files = cut(model(), int(sys.argv[1]), folder)
+    known = feed()
+    options = ort.SessionOptions()
+    options.log_severity_level = 3
+    for number, file in enumerate(files):
+        session = ort.InferenceSession(file, options, providers=["CPUExecutionProvider"])
+        inputs = {i.name: known[i.name] for i in session.get_inputs()}
+        outputs = dict(zip([o.name for o in session.get_outputs()], session.run(None, inputs)))
+        known.update(outputs)
+        with open(f"{file}.values", "wb") as values:
+            pickle.dump((inputs, outputs), values)
+    print("all pieces on the processor", describe(list(outputs.values())[0]), flush=True)
+    for file in files:
+        for work in ("prepare", "run"):
+            try:
+                done = subprocess.run([sys.executable, __file__, file, work], timeout=400, capture_output=True, text=True, errors="replace")
+                print("\n".join(l[:900] for l in done.stdout.splitlines() if l.startswith("RESULT")) or done.stderr[-1500:], flush=True)
+            except subprocess.TimeoutExpired:
+                print(os.path.basename(file), work, "took more than 400 s", flush=True)
     sys.exit()
 
 import onnxruntime_qnn as qnn
 
-way = sys.argv[1]
-print("RESULT onnxruntime", ort.__version__, "qnn", getattr(qnn, "__version__", "?"), flush=True)
+file, work = sys.argv[1:]
+kept = file.replace(".onnx", "_ctx.onnx")
 ort.register_execution_provider_library("QNNExecutionProvider", qnn.get_library_path())
 devices = [d for d in ort.get_ep_devices() if d.ep_name == "QNNExecutionProvider"]
-print("RESULT devices", [(d.device.type, d.ep_metadata) for d in devices], flush=True)
 options = ort.SessionOptions()
-options.log_severity_level = 1
-options.add_free_dimension_override_by_name("seq_len", WORDS)
+options.log_severity_level = 3
 options.add_provider_for_devices(devices[:1], {
     "backend_path": qnn.get_qnn_htp_path(),
     "soc_model": "69",
     "htp_arch": "79",
     "enable_htp_fp16_precision": "1",
-    "htp_graph_finalization_optimization_mode": "2",
+    "htp_graph_finalization_optimization_mode": os.environ.get("MODE", "2"),
 })
-if way == "whole":
-    options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
-options.add_session_config_entry("ep.context_enable", "1")
-options.add_session_config_entry("ep.context_file_path", f"/tmp/{way}_ctx.onnx")
-options.add_session_config_entry("ep.context_embed_mode", "0")
+options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+if work == "prepare":
+    options.add_session_config_entry("ep.context_enable", "1")
+    options.add_session_config_entry("ep.context_file_path", kept)
+    options.add_session_config_entry("ep.context_embed_mode", "0")
+name = os.path.basename(file)
 start = time.time()
 try:
-    ort.InferenceSession(model(), options)
-    print("RESULT done", flush=True)
+    session = ort.InferenceSession(file if work == "prepare" else kept, options)
+    took = f"{time.time() - start:.0f}s"
+    if work == "run":
+        with open(f"{file}.values", "rb") as values:
+            inputs, outputs = pickle.load(values)
+        start = time.time()
+        found = session.run(list(outputs), inputs)
+        took += f", simulated in {time.time() - start:.0f}s: " + "; ".join(closeness(a, b) for a, b in zip(found, outputs.values()))
+    print("RESULT", name, work, took, f"most memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.2f} GB", flush=True)
 except Exception as e:
-    print("RESULT failed", str(e)[:1500], flush=True)
-print(f"RESULT {time.time() - start:.0f}s, most memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB")
-for file in glob.glob(f"/tmp/{way}_ctx*"):
-    print("RESULT", file, os.path.getsize(file) // 1_000_000, "MB")
-if os.path.exists(f"/tmp/{way}_ctx.onnx"):
-    graph = onnx.load(f"/tmp/{way}_ctx.onnx", load_external_data=False).graph
-    print("RESULT nodes", collections.Counter(n.op_type for n in graph.node))
+    print("RESULT", name, work, "failed", str(e)[:800].replace("\n", " "), flush=True)
