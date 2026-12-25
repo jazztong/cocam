@@ -307,7 +307,7 @@ def everything(size, folder):
     """All files that the app needs for pictures of [size], in the order in which they run."""
     first = for_size(model("vae_encoder_fp16.onnx"), size, folder, "encoder")
     last = for_size(model("vae_decoder_fp16.onnx"), size, folder, "decoder")
-    return [first, *cut(model(), {1024: 12, 768: 8}[size], folder, size), last]
+    return [first, *cut(model(), 12, folder, size), last]
 
 
 if __name__ == "__main__":
