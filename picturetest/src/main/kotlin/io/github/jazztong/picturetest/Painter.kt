@@ -154,9 +154,9 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
                 if (chip == Chip.AI) {
                     settings["htp_performance_mode"] = "burst"
                     settings["enable_htp_fp16_precision"] = "1"
-                    // Quick to prepare. Both together take a fifth of the time that mode 2 alone needs.
+                    // Quick to prepare. Mode 2 takes several times as long, and "enable_htp_graph_splitting", which would
+                    // be quicker still, crashes on the third piece.
                     settings["htp_graph_finalization_optimization_mode"] = "1"
-                    settings["enable_htp_graph_splitting"] = "1"
                 }
                 options.addExecutionProvider(listOf(qualcomm(folder, chip)), settings)
             }
