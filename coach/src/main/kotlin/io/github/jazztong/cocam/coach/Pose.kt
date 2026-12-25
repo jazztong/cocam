@@ -73,7 +73,10 @@ enum class Stance {
                 side.ankle?.let { abs((thigh - slope(side.knee, it, aspect) + 540) % 360 - 180) } ?: abs(thigh)
             }
             val bend = bends.maxOrNull() ?: 0f
-            val drop = ((body.knees ?: return null).y - hip.y) / torso
+            val knee = body.knees ?: return null
+            // At the edge of the picture the knees are only guessed, and always too high.
+            if (knee.y > 0.9f && sides.all { it.ankle == null }) return null
+            val drop = (knee.y - hip.y) / torso
             if (drop < 0.35f || drop < 0.4f && bend > 30 || drop < 0.55f && bend > 50) {
                 val feet = sides.mapNotNull { it.ankle }
                 val apart = if (feet.size == 2) abs(feet[0].x - feet[1].x) * aspect / torso else 0f

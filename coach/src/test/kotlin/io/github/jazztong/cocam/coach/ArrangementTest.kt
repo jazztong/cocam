@@ -71,6 +71,13 @@ class ArrangementTest {
         assertEquals(Arrangement.HAND_IN_HAND, next.last().arrangement)
     }
 
+    @Test fun `knees guessed at the edge of the picture are no seat`() {
+        val body = Body(Pt(0.48f, 0.27f), Pt(0.48f, 0.43f), 0.3f, hip = Pt(0.4f, 0.84f), knees = Pt(0.42f, 0.925f))
+        assertNull(Coach.stanceOf(body, 0.75f))
+        val higher = body.copy(eye = Pt(0.48f, 0.12f), shoulder = Pt(0.48f, 0.28f), hip = Pt(0.4f, 0.69f), knees = Pt(0.42f, 0.775f))
+        assertEquals("behind a table", Stance.SITTING, Coach.stanceOf(higher, 0.75f))
+    }
+
     @Test fun `the drawings stand on the ground`() {
         for (arrangement in Arrangement.entries) for (one in arrangement.people) {
             assertTrue("$arrangement", one.drop > 0.8f && one.drop < 3.2f)
