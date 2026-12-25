@@ -105,4 +105,4 @@ The test photo is NASA's portrait of Eileen Collins, in the public domain.
 
 ## Licence
 
-[MIT](LICENSE). The detector of people, [EfficientDet-Lite2](https://github.com/google-coral/test_data), is by Google under the [Apache License 2.0](app/src/main/assets/people/LICENSE). Codex, inside the APK, is by OpenAI under the [Apache License 2.0](app/src/main/assets/codex/LICENSE).
+[MIT](LICENSE). The detector of people, [EfficientDet-Lite2](https://github.com/google-coral/test_data), and the [BlazePose](https://github.com/google-ai-edge/mediapipe) models that see how each of them stands are by Google under the [Apache License 2.0](app/src/main/assets/people/LICENSE). Codex, inside the APK, is by OpenAI under the [Apache License 2.0](app/src/main/assets/codex/LICENSE).

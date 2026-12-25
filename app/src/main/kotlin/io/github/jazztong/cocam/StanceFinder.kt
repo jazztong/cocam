@@ -1,27 +1,30 @@
 package io.github.jazztong.cocam
 
-import android.graphics.Bitmap
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.pose.PoseDetection
-import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import android.content.Context
+import com.google.ai.edge.litert.Accelerator
+import com.google.ai.edge.litert.CompiledModel
+import io.github.jazztong.cocam.coach.Body
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Coach
 import io.github.jazztong.cocam.coach.Someone
 import io.github.jazztong.cocam.coach.Stance
 import java.io.Closeable
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Finds out how each of several people sits or stands. The detector of bodies sees only one body in a picture, so each
- * is cut out, a few at a time. Not for the main thread.
+ * Finds out how each of several people sits or stands, a few at a time. ML Kit sees only one body in a picture and
+ * cannot run twice at once, so this runs the BlazePose models themselves on each person.
+ * Create, use and close it on one thread.
  */
-class StanceFinder : Closeable {
-    private val poses = PoseDetection.getClient(
-        PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build(),
-    )
+class StanceFinder(context: Context) : Closeable {
+    private val finder = Model(context, "people/pose_detection.tflite", FINDER_SIDE)
+    private val marker = Model(context, "people/pose_landmark_lite.tflite", MARKER_SIDE)
 
     private class Seen(val box: Box, val stance: Stance?, val timeMs: Long)
 
@@ -47,21 +50,81 @@ class StanceFinder : Closeable {
         val right = min(1f, person.right + person.width * 0.12f)
         val top = max(0f, person.top - person.height * 0.08f)
         val bottom = min(1f, person.bottom + person.height * 0.08f)
-        val shape = (right - left) * aspect / (bottom - top)
-        // ML Kit wants at least 32 pixels each way.
-        val width = (SIDE * min(shape, 1f)).roundToInt().coerceAtLeast(32)
-        val height = (SIDE / max(shape, 1f)).roundToInt().coerceAtLeast(32)
-        val pixels = IntArray(width * height) {
-            val x = left + (it % width + 0.5f) / width * (right - left)
-            val y = top + (it / width + 0.5f) / height * (bottom - top)
-            color(x, y) or (0xFF shl 24)
+        // From here on everything is measured in heights of the picture, and only this person is looked at.
+        val width = (right - left) * aspect
+        val height = bottom - top
+        val body = bodyIn(width, height) { x, y ->
+            if (x < 0 || y < 0 || x >= width || y >= height) 0 else color(min(left + x / aspect, 0.9999f), min(top + y, 0.9999f))
         }
-        val image = InputImage.fromBitmap(Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888), 0)
-        val pose = Tasks.await(poses.process(image))
-        return pose.toBody(width.toFloat(), height.toFloat())?.let { Coach.stanceOf(it, width.toFloat() / height) }
+        return body?.let { Coach.stanceOf(it, width / height) }
     }
 
-    override fun close() = poses.close()
+    private fun bodyIn(width: Float, height: Float, color: (Float, Float) -> Int): Body? {
+        val side = max(width, height)
+        val (places, scores) = finder.run(Square(width / 2, height / 2, side), -1f, color)
+        val best = scores.indices.maxByOrNull { scores[it] }?.takeIf { scores[it] >= 0f } ?: return null
+        val (acrossOf, downOf) = ANCHORS[best]
+        fun point(i: Int) = Pair(
+            (places[best * 12 + i * 2] / FINDER_SIDE + acrossOf - 0.5f) * side + width / 2,
+            (places[best * 12 + i * 2 + 1] / FINDER_SIDE + downOf - 0.5f) * side + height / 2,
+        )
+        // The middle of the hips, and a point as far above it as the body reaches.
+        val (hipX, hipY) = point(2)
+        val (endX, endY) = point(3)
+        val around = Square(hipX, hipY, 2.5f * hypot(endX - hipX, endY - hipY), atan2(endX - hipX, hipY - endY))
+        val (marks, sure) = marker.run(around, 0f, color)
+        if (sure[0] <= 0.5f) return null
+        return bodyOf(width, height) { i ->
+            val (x, y) = around.at(marks[i * 5] / MARKER_SIDE, marks[i * 5 + 1] / MARKER_SIDE)
+            Mark(x, y, 1 / (1 + exp(-marks[i * 5 + 3])))
+        }
+    }
+
+    override fun close() {
+        finder.close()
+        marker.close()
+    }
+
+    /** A part of the picture, turned clockwise by an angle. */
+    private class Square(val x: Float, val y: Float, val side: Float, angle: Float = 0f) {
+        private val cos = cos(angle)
+        private val sin = sin(angle)
+
+        /** @param across from 0 to 1, as [down] is */
+        fun at(across: Float, down: Float): Pair<Float, Float> {
+            val u = (across - 0.5f) * side
+            val v = (down - 0.5f) * side
+            return Pair(x + u * cos - v * sin, y + u * sin + v * cos)
+        }
+    }
+
+    private class Model(context: Context, name: String, private val side: Int) : Closeable {
+        private val model = CompiledModel.create(
+            context.assets, name,
+            CompiledModel.Options(Accelerator.CPU).apply { cpuOptions = CompiledModel.CpuOptions(numThreads = 4) },
+        )
+        private val inputs = model.createInputBuffers()
+        private val outputs = model.createOutputBuffers()
+        private val pixels = FloatArray(side * side * 3)
+
+        /** The first two outputs. @param black what the model takes for black, white is 1 */
+        fun run(part: Square, black: Float, color: (Float, Float) -> Int): Pair<FloatArray, FloatArray> {
+            var at = 0
+            for (row in 0 until side) for (column in 0 until side) {
+                val (x, y) = part.at((column + 0.5f) / side, (row + 0.5f) / side)
+                val rgb = color(x, y)
+                for (shift in intArrayOf(16, 8, 0)) pixels[at++] = black + (rgb shr shift and 0xFF) / 255f * (1 - black)
+            }
+            inputs[0].writeFloat(pixels)
+            model.run(inputs, outputs)
+            return Pair(outputs[0].readFloat(), outputs[1].readFloat())
+        }
+
+        override fun close() {
+            (inputs + outputs).forEach { it.close() }
+            model.close()
+        }
+    }
 
     /** From 0 for apart to 1 for the same. */
     private fun Box.overlap(other: Box): Float {
@@ -73,10 +136,19 @@ class StanceFinder : Closeable {
     }
 
     private companion object {
-        const val SIDE = 384
+        const val FINDER_SIDE = 224
+        const val MARKER_SIDE = 256
         const val SMALLEST = 0.2f
         const val AT_ONCE = 2
         const val AGAIN_MS = 900L
         const val FORGET_MS = 5000L
+
+        /** The places that the finder judges: three grids over the picture, with several guesses for each cell. */
+        val ANCHORS = listOf(28 to 2, 14 to 2, 7 to 6).flatMap { (cells, guesses) ->
+            (0 until cells * cells * guesses).map {
+                val cell = it / guesses
+                Pair((cell % cells + 0.5f) / cells, (cell / cells + 0.5f) / cells)
+            }
+        }
     }
 }

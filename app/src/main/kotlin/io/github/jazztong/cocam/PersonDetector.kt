@@ -57,7 +57,7 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
 
     private val finderThread = Executors.newSingleThreadExecutor()
     private val finder = Tasks.call(finderThread) { PeopleFinder(context.applicationContext) }
-    private val stances = StanceFinder()
+    private val stances = Tasks.call(finderThread) { StanceFinder(context.applicationContext) }
     private var everyone = emptyList<Someone>()
     private var lastEveryoneMs = 0L
 
@@ -74,10 +74,7 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         if (place != null) lastPlaceMs = now
         val all = if (now - lastEveryoneMs >= EVERYONE_INTERVAL_MS) {
             finder.onSuccessTask(finderThread) {
-                val people = it.find(width / height, color)
-                // ML Kit writes its model to the same file for every detector of bodies, so a second one must not open
-                // while this one opens or works.
-                Tasks.whenAllComplete(pose).continueWith(finderThread) { withStances(people, width / height, now, color) }
+                Tasks.forResult(withStances(it.find(width / height, color), width / height, now, color))
             }
         } else null
         if (all != null) lastEveryoneMs = now
@@ -95,7 +92,7 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
 
     /** Knowing where everyone is matters more, so that is kept when this fails. */
     private fun withStances(people: List<Someone>, aspect: Float, now: Long, color: (Float, Float) -> Int) =
-        runCatching { stances.add(people, aspect, now, color) }
+        runCatching { stances.result.add(people, aspect, now, color) }
             .onFailure { Log.w("CoCam", "Looking at how people stand failed", it) }
             .getOrDefault(people)
 
@@ -103,10 +100,8 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         poses.close()
         faces.close()
         places.close()
-        finder.addOnSuccessListener(finderThread) { it.close() }.addOnCompleteListener(finderThread) {
-            stances.close()
-            finderThread.shutdown()
-        }
+        finder.addOnSuccessListener(finderThread) { it.close() }
+        stances.addOnSuccessListener(finderThread) { it.close() }.addOnCompleteListener(finderThread) { finderThread.shutdown() }
     }
 
     private fun toFace(face: com.google.mlkit.vision.face.Face, width: Float, height: Float): Face {
@@ -127,11 +122,22 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
     }
 }
 
-/** Null when no head and shoulders can be seen. */
-internal fun Pose.toBody(width: Float, height: Float): Body? {
-    fun point(type: Int, likelihood: Float = MIN_LIKELIHOOD): Pt? = getPoseLandmark(type)
-        ?.takeIf { it.inFrameLikelihood >= likelihood }
-        ?.let { Pt(it.position.x / width, it.position.y / height) }
+private fun Pose.toBody(width: Float, height: Float) = bodyOf(width, height) { type ->
+    getPoseLandmark(type)?.let { Mark(it.position.x, it.position.y, it.inFrameLikelihood) }
+}
+
+/** A point of a body, in the same unit as the size of its picture. */
+internal class Mark(val x: Float, val y: Float, val likelihood: Float)
+
+/**
+ * Null when no head and shoulders can be seen.
+ *
+ * @param mark by the numbers of [PoseLandmark]
+ */
+internal fun bodyOf(width: Float, height: Float, mark: (Int) -> Mark?): Body? {
+    fun point(type: Int, likelihood: Float = MIN_LIKELIHOOD): Pt? = mark(type)
+        ?.takeIf { it.likelihood >= likelihood }
+        ?.let { Pt(it.x / width, it.y / height) }
         ?.takeIf { it.x in 0f..1f && it.y in 0f..1f }
 
     fun middle(a: Pt?, b: Pt?): Pt? = when {
@@ -168,21 +174,21 @@ internal fun Pose.toBody(width: Float, height: Float): Body? {
         right = sides[1],
         knees = middle(point(PoseLandmark.LEFT_KNEE, HALF_HIDDEN), point(PoseLandmark.RIGHT_KNEE, HALF_HIDDEN)),
         feet = middle(point(PoseLandmark.LEFT_ANKLE, HALF_HIDDEN), point(PoseLandmark.RIGHT_ANKLE, HALF_HIDDEN)),
-        whole = isWhole(height),
+        whole = isWhole(height, mark),
     )
 }
 
 /** Every part from head to feet is clearly there and in its place, which a coat or a car door never manages. */
-private fun Pose.isWhole(height: Float): Boolean {
+private fun isWhole(height: Float, mark: (Int) -> Mark?): Boolean {
     val parts = listOf(
         PoseLandmark.LEFT_EYE to PoseLandmark.RIGHT_EYE, PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
         PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP, PoseLandmark.LEFT_KNEE to PoseLandmark.RIGHT_KNEE,
         PoseLandmark.LEFT_ANKLE to PoseLandmark.RIGHT_ANKLE,
     ).map { (left, right) ->
-        val a = getPoseLandmark(left) ?: return false
-        val b = getPoseLandmark(right) ?: return false
-        if (minOf(a.inFrameLikelihood, b.inFrameLikelihood) < 0.97f) return false
-        (a.position.y + b.position.y) / 2 / height
+        val a = mark(left) ?: return false
+        val b = mark(right) ?: return false
+        if (minOf(a.likelihood, b.likelihood) < 0.97f) return false
+        (a.y + b.y) / 2 / height
     }
     return parts.zipWithNext().all { (upper, lower) -> upper < lower } && parts.last() - parts.first() > 0.4f
 }
