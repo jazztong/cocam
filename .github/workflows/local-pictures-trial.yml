@@ -8,29 +8,42 @@ on:
     paths: ['trial/**']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: local-pictures-trial
   cancel-in-progress: true
 
 jobs:
-  wishes:
-    runs-on: ubuntu-latest
+  processor:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
+      - run: python trial/processor.py
+
+  aichip:
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: |
-          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers==4.57.3 accelerate pillow diffusers==0.39.0
-      - run: python trial/wishes.py
-      - name: Publish pictures
-        run: |
-          cd trial/out
-          git init -q -b results
-          git add .
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-wishes
+      - run: pip install -q onnxruntime-qnn onnx huggingface_hub
+      - run: python trial/aichip.py
+
+  ranges:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
+      - run: python trial/ranges.py

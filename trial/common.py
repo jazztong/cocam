@@ -1,0 +1,30 @@
+import numpy as np
+from huggingface_hub import hf_hub_download
+
+WORDS = 64
+
+
+def model():
+    return hf_hub_download("dror201031/DreamLite-mobile-ONNX-WebGPU", "unet_fp16.onnx",
+                           revision="0f70bf088c34483139b7d2ec59e0cb8447658e05")
+
+
+def feed():
+    """What the app gives the model in its first step, with noise in place of the photo."""
+    rng = np.random.default_rng(1)
+    wish = np.fromfile("picturetest/src/main/assets/wishes/man_right.f16", np.float16).reshape(-1, 2048)
+    words = np.zeros((1, WORDS, 2048), np.float16)
+    words[0, :len(wish)] = wish
+    return {
+        "sample": rng.standard_normal((1, 4, 128, 256)).astype(np.float16),
+        "timestep": np.array([1000], np.float16),
+        "encoder_hidden_states": words,
+        "encoder_attention_mask": (np.arange(WORDS) < len(wish)).astype(np.float16)[None],
+        "time_ids": np.array([[1024, 1024]], np.float16),
+    }
+
+
+def describe(values):
+    values = values.astype(np.float32)
+    return f"mean {values.mean():.4f} spread {values.std():.4f} broken {int((~np.isfinite(values)).sum())} " \
+           f"some {np.round(values[0, 0, 5::40, 7::80].ravel(), 3).tolist()}"
