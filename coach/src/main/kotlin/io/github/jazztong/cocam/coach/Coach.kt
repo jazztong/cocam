@@ -3,6 +3,7 @@ package io.github.jazztong.cocam.coach
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
@@ -459,7 +460,7 @@ class Coach {
             box = Box(x - halfWidth, top, x + halfWidth, bottom),
             target = Box(targetX - halfWidth / ratio, middle - span / ratio / 2, targetX + halfWidth / ratio, middle + span / ratio / 2),
             sizeRatio = ratio,
-            sizeTolerance = if (shot == Shot.UPPER_BODY) 0.35f else if (shot == Shot.SEATED) 0.25f else 0.15f,
+            sizeTolerance = if (shot == Shot.UPPER_BODY || shot == Shot.SEATED) 0.35f else 0.15f,
             distanceM = distance,
             minDistanceM = spec.minDistanceM,
             raiseM = (horizonY(frame) - lensLevelY) / torso * TORSO_M,
