@@ -61,11 +61,12 @@ android {
 }
 
 dependencies {
-    // The build for Qualcomm chips only runs on phones, so the emulator gets the ordinary one.
     // Version 1.29.0 needs minutes for a step that takes 1.28.0 seconds.
     val onnx = "1.28.0"
-    releaseImplementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:$onnx")
-    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:$onnx")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:$onnx")
+    // Qualcomm's add-on only runs on phones. trial/aichip.py checks the pieces with these same versions.
+    releaseImplementation("com.qualcomm.qti:onnxruntime-android-qnn:2.9.0")
+    releaseImplementation("com.qualcomm.qti:qnn-runtime:2.53.0")
 
     // Draws a whole picture on the build machine, which is much quicker at it than its emulator.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:$onnx")

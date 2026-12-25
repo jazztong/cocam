@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(gap, gap, gap, gap)
-            addView(text(24f).apply { text = "Co Cam picture test" })
+            addView(text(24f).apply { text = "Co Cam picture test ${version()}" })
             addView(status)
             listOf(start, others, after, wishes, choose, before).forEach(::addView)
             addView(text(13f).apply {
@@ -98,22 +98,39 @@ class MainActivity : Activity() {
             }
         })
 
-        // A chip that brought the whole app down leaves its name behind.
-        notes.getString(TRYING, null)?.let {
-            notes.edit().remove(TRYING).putStringSet(CRASHED, crashed() + it).commit()
+        // What an older version learned or prepared no longer counts.
+        if (notes.getString(VERSION, null) != version()) {
+            Painter.forget(this)
+            notes.edit().clear().putString(VERSION, version()).commit()
         }
+        val closed = noteClosing()
         status.text = buildString {
             if (files.ready) append("Ready. Tap Start the test.")
             else append("Tap Start the test. It downloads 0.8 GB once, so use Wi-Fi.")
             append(" Keep this screen open until it is done.")
-            crashedLabels()?.let { append("\n\nThe app closed while trying the $it, so the test now skips that.") }
+            closed?.let { append("\n\n$it") }
         }
     }
 
-    private fun crashed(): Set<String> = notes.getStringSet(CRASHED, null).orEmpty()
+    /**
+     * A chip that brought the whole app down leaves its name behind. It gets another try as long as it got further than
+     * the time before. Returns what to tell about it.
+     */
+    private fun noteClosing(): String? {
+        val name = notes.getString(TRYING, null) ?: return null
+        val parts = Painter.preparedParts(this)
+        val again = notes.getInt(name, -1) == parts
+        notes.edit().remove(TRYING).putInt(name, parts).apply {
+            if (again) putStringSet(CRASHED, crashed() + name)
+        }.commit()
+        val reason = getSystemService(ActivityManager::class.java)
+            .getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
+            ?.let { "reason ${it.reason}, ${it.description}, ${it.rss / 1000} MB in use" }
+        return "The app closed while trying the ${Chip.valueOf(name).label}, after $parts prepared parts ($reason). " +
+            if (again) "It got no further than before, so the test now skips it." else "Start the test to go on from there."
+    }
 
-    private fun crashedLabels() =
-        Chip.entries.filter { it.name in crashed() }.joinToString(" and ") { it.label }.ifEmpty { null }
+    private fun crashed(): Set<String> = notes.getStringSet(CRASHED, null).orEmpty()
 
     private fun say(text: String) = runOnUiThread { status.text = if (results.isEmpty()) text else "$text\n\n$results" }
 
@@ -121,7 +138,7 @@ class MainActivity : Activity() {
         listOf(start, choose, others).forEach { it.isEnabled = !busy }
         for (i in 0 until wishes.childCount) wishes.getChildAt(i).isEnabled = !busy
         if (!busy) {
-            start.text = "Draw again"
+            start.text = if (painter != null) "Draw again" else "Try again"
             others.visibility = if (painter != null) View.VISIBLE else View.GONE
         }
     }
@@ -140,10 +157,15 @@ class MainActivity : Activity() {
                 photo.also { this.photo = it }
                 // The chip that worked last time comes first, already warm.
                 val order = chips.sortedBy { it != painter?.first }.filter { it.name !in crashed() }
+                var worked = false
                 for (chip in order) {
-                    if (draw(chip, photo, wish) && untilOneWorks) break
+                    if (!draw(chip, photo, wish)) continue
+                    worked = true
+                    if (untilOneWorks) break
                 }
-                say(if (results.isEmpty()) "Nothing worked on this phone." else "Done. Please send me a screenshot of this.")
+                val skipped = Chip.entries.filter { it.name in crashed() }
+                if (skipped.isNotEmpty()) results += "Skipped, because the app closed: ${skipped.joinToString { it.label }}\n"
+                say(if (worked) "Done. Please send me a screenshot of this." else "No picture yet. Please send me a screenshot of this.")
             } catch (e: Throwable) {
                 Log.e(TAG, "The test failed", e)
                 say("It stopped: ${e.message ?: e}. Tap the button to try again.")
@@ -179,7 +201,7 @@ class MainActivity : Activity() {
             Log.e(TAG, "${chip.label} failed", e)
             painter?.second?.close()
             painter = null
-            results += "${chip.label.replaceFirstChar(Char::uppercase)} did not work: ${e.message?.take(400) ?: e}\n"
+            results += "${chip.label.replaceFirstChar(Char::uppercase)} did not work: ${e.message?.take(900) ?: e}\n"
             return false
         } finally {
             notes.edit().remove(TRYING).commit()
@@ -224,6 +246,7 @@ class MainActivity : Activity() {
         const val TAG = "PictureTest"
         const val TRYING = "trying"
         const val CRASHED = "crashed"
+        const val VERSION = "version"
         const val PICK = 1
         val WISHES = mapOf(
             "A man on the right" to "man_right",

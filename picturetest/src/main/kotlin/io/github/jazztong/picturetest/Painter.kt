@@ -3,6 +3,7 @@ package io.github.jazztong.picturetest
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtEpDevice
 import ai.onnxruntime.OrtSession
 import android.annotation.SuppressLint
 import android.content.Context
@@ -32,7 +33,7 @@ class Drawing(val picture: Bitmap, val seconds: List<Pair<String, Double>>) {
 class Painter(private val context: Context, files: ModelFiles, private val chip: Chip, say: (String) -> Unit) :
     AutoCloseable {
     private val environment = OrtEnvironment.getEnvironment()
-    private val compiled = File(context.filesDir, "compiled").apply { mkdirs() }
+    private val compiled = compiled(context).apply { mkdirs() }
     private val sessions = mutableListOf<OrtSession>()
 
     /** Parts that the chip could not take whole, with the reason. The processor helps with those. */
@@ -40,20 +41,28 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     val prepareSeconds: Double
 
     private val encoder: OrtSession
-    private val unet: OrtSession
+    private val unet: List<OrtSession>
     private val decoder: OrtSession
 
     init {
         val start = System.nanoTime()
-        // Where the AI chip finds its own part of the program.
-        if (chip == Chip.AI) Os.setenv("ADSP_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir, true)
         try {
-            say("Preparing the ${chip.label}, step 1 of 3")
-            encoder = open(files.encoder)
-            say("Preparing the ${chip.label}, step 2 of 3. The first time can take several minutes.")
-            unet = open(files.unet)
-            say("Preparing the ${chip.label}, step 3 of 3")
-            decoder = open(files.decoder)
+            val pieces = if (chip == Chip.PROCESSOR) listOf(files.unet) else pieces(files.unet.parentFile!!)
+            val all = listOf(files.encoder) + pieces + files.decoder
+            if (chip == Chip.AI) {
+                // One piece at a time, because preparing takes several times the memory of the piece itself.
+                all.forEachIndexed { index, file ->
+                    say("Preparing the ${chip.label}, part ${index + 1} of ${all.size}. This happens once.")
+                    prepare(file)
+                }
+            }
+            val opened = all.mapIndexed { index, file ->
+                say("Loading onto the ${chip.label}, part ${index + 1} of ${all.size}")
+                open(file)
+            }
+            encoder = opened.first()
+            unet = opened.subList(1, opened.size - 1)
+            decoder = opened.last()
         } catch (e: Throwable) {
             close()
             throw e
@@ -61,56 +70,96 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         prepareSeconds = (System.nanoTime() - start) / 1e9
     }
 
-    private fun open(file: File): OrtSession {
-        if (chip == Chip.PROCESSOR) return session(file, whole = false, keep = null)
-        val kept = File(compiled, "${chip.name}_${file.name}")
-        val finished = File(compiled, "${kept.name}.finished")
-        if (finished.exists()) {
-            try {
-                return session(kept, whole = false, keep = null)
-            } catch (e: Exception) {
-                Log.w(TAG, "The prepared file no longer works", e)
-            }
+    /** The drawing model in pieces. They hold no weights but point into the downloaded file, so they must lie beside it. */
+    private fun pieces(folder: File): List<File> = context.assets.list("pieces")!!.sorted().map { name ->
+        File(folder, name).also { file ->
+            context.assets.open("pieces/$name").use { from -> file.outputStream().use(from::copyTo) }
         }
+    }
+
+    private fun kept(file: File) = File(compiled, "${chip.name}_${file.name}")
+    private fun finished(file: File) = File(compiled, "${kept(file).name}$FINISHED")
+
+    /** Has the AI chip's version of [file] made and stored, so that it only has to be loaded from then on. */
+    private fun prepare(file: File) {
+        if (finished(file).exists()) return
+        val kept = kept(file)
         clear(kept)
-        // Only the AI chip can keep its work for the next start.
-        val keep = kept.takeIf { chip == Chip.AI }
-        val session = try {
-            session(file, whole = true, keep)
+        try {
+            session(file, whole = true, kept).close()
         } catch (e: Exception) {
             Log.w(TAG, "${chip.label} can't take ${file.name} whole", e)
             shared += "${file.name}: ${e.message?.take(300)}"
             clear(kept)
-            session(file, whole = false, keep)
+            session(file, whole = false, kept).close()
         }
-        if (keep != null && keep.exists()) finished.createNewFile()
-        return session
+        // Without this file the chip took nothing of the piece, and it is opened as it came.
+        if (kept.exists()) finished(file).createNewFile()
     }
+
+    private fun open(file: File): OrtSession {
+        if (chip == Chip.PROCESSOR) return keep(session(file, whole = false))
+        if (finished(file).exists()) {
+            try {
+                return keep(session(kept(file), whole = false))
+            } catch (e: Exception) {
+                // Prepared again on the next try.
+                clear(kept(file))
+                throw e
+            }
+        }
+        return keep(
+            try {
+                session(file, whole = true)
+            } catch (e: Exception) {
+                Log.w(TAG, "${chip.label} can't take ${file.name} whole", e)
+                shared += "${file.name}: ${e.message?.take(300)}"
+                session(file, whole = false)
+            },
+        )
+    }
+
+    private fun keep(session: OrtSession) = session.also { sessions += it }
 
     private fun clear(kept: File) {
         compiled.listFiles { it -> it.name.startsWith(kept.name.removeSuffix(".onnx")) }?.forEach { it.delete() }
     }
 
-    private fun session(file: File, whole: Boolean, keep: File?): OrtSession =
+    private fun session(file: File, whole: Boolean, prepared: File? = null): OrtSession =
         OrtSession.SessionOptions().use { options ->
             options.setSymbolicDimensionValue("seq_len", WORDS.toLong())
             if (chip.library != null) {
-                val settings = mutableMapOf("backend_path" to chip.library)
+                val folder = context.applicationInfo.nativeLibraryDir
+                val settings = mutableMapOf("backend_path" to "$folder/${chip.library}")
                 if (chip == Chip.AI) {
                     settings["htp_performance_mode"] = "burst"
                     settings["enable_htp_fp16_precision"] = "1"
                     settings["htp_graph_finalization_optimization_mode"] = "2"
                 }
-                options.addQnn(settings)
+                options.addExecutionProvider(listOf(qualcomm(folder)), settings)
             }
+            // The processor has no half precision version of what this makes, and then refuses the model.
+            options.addConfigEntry("optimization.disable_specified_optimizers", GELU)
             if (whole) options.addConfigEntry("session.disable_cpu_ep_fallback", "1")
-            if (keep != null) {
+            if (prepared != null) {
                 options.addConfigEntry("ep.context_enable", "1")
-                options.addConfigEntry("ep.context_file_path", keep.path)
+                options.addConfigEntry("ep.context_file_path", prepared.path)
                 options.addConfigEntry("ep.context_embed_mode", "0")
             }
-            environment.createSession(file.path, options).also { sessions += it }
+            environment.createSession(file.path, options)
         }
+
+    /** Loads Qualcomm's add-on once. The setting "backend_path" picks the chip, so any of its devices will do. */
+    private fun qualcomm(folder: String): OrtEpDevice {
+        fun found() = environment.epDevices.firstOrNull { it.epName == QUALCOMM }
+        found()?.let { return it }
+        // Where the AI chip finds its own part of the program.
+        Os.setenv("ADSP_LIBRARY_PATH", folder, true)
+        // Some phones hide their chips from apps. With this the add-on always offers at least one device.
+        Os.setenv("ORT_QNN_ENABLE_CPU_BACKEND", "1", true)
+        environment.registerExecutionProviderLibrary(QUALCOMM, "$folder/libonnxruntime_providers_qnn.so")
+        return checkNotNull(found()) { "Qualcomm's add-on finds no chip on this phone" }
+    }
 
     /** Draws [wish], one of the prepared ones, into the square [photo]. */
     fun draw(photo: Bitmap, wish: String, seed: Long, say: (String) -> Unit): Drawing {
@@ -131,8 +180,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         for (step in 0 until STEPS) {
             say("Drawing, step ${step + 1} of $STEPS")
             timed("step ${step + 1}") {
-                val change = run(
-                    unet,
+                val change = runPieces(
                     mapOf(
                         "sample" to tensor(sideBySide(drawn, scene), 1, 4, SMALL, 2 * SMALL),
                         "timestep" to tensor(floatArrayOf(SIGMAS[step] * 1000), 1),
@@ -155,12 +203,31 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     }
 
     private fun run(session: OrtSession, inputs: Map<String, OnnxTensor>): FloatArray = try {
-        session.run(inputs).use { result ->
-            val buffer = (result[0] as OnnxTensor).floatBuffer
-            FloatArray(buffer.remaining()).also(buffer::get)
-        }
+        session.run(inputs).use { floats(it[0] as OnnxTensor) }
     } finally {
         inputs.values.forEach(OnnxTensor::close)
+    }
+
+    /** Hands what one piece of the drawing model gives to the pieces after it. */
+    private fun runPieces(inputs: Map<String, OnnxTensor>): FloatArray {
+        val known = inputs.toMutableMap()
+        val results = mutableListOf<OrtSession.Result>()
+        try {
+            for (piece in unet) {
+                val result = piece.run(known.filterKeys { it in piece.inputNames })
+                results += result
+                result.forEach { (name, value) -> known[name] = value as OnnxTensor }
+            }
+            return floats(results.last()[0] as OnnxTensor)
+        } finally {
+            results.forEach(OrtSession.Result::close)
+            inputs.values.forEach(OnnxTensor::close)
+        }
+    }
+
+    private fun floats(tensor: OnnxTensor): FloatArray {
+        val buffer = tensor.floatBuffer
+        return FloatArray(buffer.remaining()).also(buffer::get)
     }
 
     private fun tensor(values: FloatArray, vararg shape: Int) = tensor(*shape) { buffer ->
@@ -208,6 +275,17 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     companion object {
         const val SIZE = 1024
         private const val TAG = "Painter"
+        private const val QUALCOMM = "QNNExecutionProvider"
+        private const val FINISHED = ".finished"
+        private const val GELU = "GeluFusionL1;GeluFusionL2;GeluFusion;BiasGeluFusion;FastGeluFusion;QuickGeluFusion"
+
+        private fun compiled(context: Context) = File(context.filesDir, "compiled")
+
+        /** How many parts are prepared. An app that was closed while preparing goes on from there. */
+        fun preparedParts(context: Context) = compiled(context).listFiles { it -> it.name.endsWith(FINISHED) }?.size ?: 0
+
+        /** Another version of the app may cut the model differently. */
+        fun forget(context: Context) = compiled(context).deleteRecursively()
         private const val SMALL = SIZE / 8
         private const val STEPS = 4
 
