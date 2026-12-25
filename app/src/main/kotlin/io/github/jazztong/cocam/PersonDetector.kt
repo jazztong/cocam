@@ -57,6 +57,7 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
 
     private val finderThread = Executors.newSingleThreadExecutor()
     private val finder = Tasks.call(finderThread) { PeopleFinder(context.applicationContext) }
+    private val stances = StanceFinder()
     private var everyone = emptyList<Someone>()
     private var lastEveryoneMs = 0L
 
@@ -72,14 +73,16 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         val place = if (now - lastPlaceMs >= PLACE_INTERVAL_MS) places.process(image) else null
         if (place != null) lastPlaceMs = now
         val all = if (now - lastEveryoneMs >= EVERYONE_INTERVAL_MS) {
-            finder.onSuccessTask(finderThread) { Tasks.forResult(it.find(width / height, color)) }
+            finder.onSuccessTask(finderThread) {
+                Tasks.forResult(withStances(it.find(width / height, color), width / height, now, color))
+            }
         } else null
         if (all != null) lastEveryoneMs = now
         return Tasks.whenAllComplete(listOfNotNull(pose, face, place, all)).continueWith(executor) {
             if (all != null) everyone = if (all.isSuccessful) all.result else emptyList()
             if (all?.exception != null) Log.w("CoCam", "Looking for people failed", all.exception)
             People(
-                body = if (pose.isSuccessful) toBody(pose.result, width, height) else null,
+                body = if (pose.isSuccessful) pose.result.toBody(width, height) else null,
                 faces = if (face.isSuccessful) face.result.map { toFace(it, width, height) } else emptyList(),
                 labels = place?.takeIf { it.isSuccessful }?.result?.associate { it.text to it.confidence },
                 everyone = everyone,
@@ -87,11 +90,20 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         }
     }
 
+    /** Knowing where everyone is matters more, so that is kept when this fails. */
+    private fun withStances(people: List<Someone>, aspect: Float, now: Long, color: (Float, Float) -> Int) =
+        runCatching { stances.add(people, aspect, now, color) }
+            .onFailure { Log.w("CoCam", "Looking at how people stand failed", it) }
+            .getOrDefault(people)
+
     override fun close() {
         poses.close()
         faces.close()
         places.close()
-        finder.addOnSuccessListener(finderThread) { it.close() }.addOnCompleteListener(finderThread) { finderThread.shutdown() }
+        finder.addOnSuccessListener(finderThread) { it.close() }.addOnCompleteListener(finderThread) {
+            stances.close()
+            finderThread.shutdown()
+        }
     }
 
     private fun toFace(face: com.google.mlkit.vision.face.Face, width: Float, height: Float): Face {
@@ -106,69 +118,71 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         )
     }
 
-    private fun toBody(pose: Pose, width: Float, height: Float): Body? {
-        fun point(type: Int, likelihood: Float = MIN_LIKELIHOOD): Pt? = pose.getPoseLandmark(type)
-            ?.takeIf { it.inFrameLikelihood >= likelihood }
-            ?.let { Pt(it.position.x / width, it.position.y / height) }
-            ?.takeIf { it.x in 0f..1f && it.y in 0f..1f }
-
-        fun middle(a: Pt?, b: Pt?): Pt? = when {
-            a != null && b != null -> Pt((a.x + b.x) / 2, (a.y + b.y) / 2)
-            else -> a ?: b
-        }
-
-        val eye = middle(point(PoseLandmark.LEFT_EYE), point(PoseLandmark.RIGHT_EYE)) ?: return null
-        val left = point(PoseLandmark.LEFT_SHOULDER) ?: return null
-        val right = point(PoseLandmark.RIGHT_SHOULDER) ?: return null
-        val shoulder = middle(left, right)!!
-        // The coach assumes an upright person; lying down or hanging poses would mislead it.
-        if (shoulder.y <= eye.y) return null
-        fun side(shoulder: Pt, elbow: Int, wrist: Int, hip: Int, knee: Int, ankle: Int) =
-            Side(shoulder, point(elbow), point(wrist), point(hip), point(knee), point(ankle))
-        val sides = listOf(
-            side(
-                left, PoseLandmark.LEFT_ELBOW, PoseLandmark.LEFT_WRIST,
-                PoseLandmark.LEFT_HIP, PoseLandmark.LEFT_KNEE, PoseLandmark.LEFT_ANKLE,
-            ),
-            side(
-                right, PoseLandmark.RIGHT_ELBOW, PoseLandmark.RIGHT_WRIST,
-                PoseLandmark.RIGHT_HIP, PoseLandmark.RIGHT_KNEE, PoseLandmark.RIGHT_ANKLE,
-            ),
-        ).sortedBy { it.shoulder.x }
-        val ankles = listOfNotNull(point(PoseLandmark.LEFT_ANKLE), point(PoseLandmark.RIGHT_ANKLE))
-        return Body(
-            eye = eye,
-            shoulder = shoulder,
-            shoulderWidth = hypot((left.x - right.x) * width, (left.y - right.y) * height) / height,
-            hip = middle(point(PoseLandmark.LEFT_HIP), point(PoseLandmark.RIGHT_HIP)),
-            ankle = ankles.maxByOrNull { it.y },
-            left = sides[0],
-            right = sides[1],
-            knees = middle(point(PoseLandmark.LEFT_KNEE, HALF_HIDDEN), point(PoseLandmark.RIGHT_KNEE, HALF_HIDDEN)),
-            feet = middle(point(PoseLandmark.LEFT_ANKLE, HALF_HIDDEN), point(PoseLandmark.RIGHT_ANKLE, HALF_HIDDEN)),
-            whole = isWhole(pose, height),
-        )
-    }
-
-    /** Every part from head to feet is clearly there and in its place, which a coat or a car door never manages. */
-    private fun isWhole(pose: Pose, height: Float): Boolean {
-        val parts = listOf(
-            PoseLandmark.LEFT_EYE to PoseLandmark.RIGHT_EYE, PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
-            PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP, PoseLandmark.LEFT_KNEE to PoseLandmark.RIGHT_KNEE,
-            PoseLandmark.LEFT_ANKLE to PoseLandmark.RIGHT_ANKLE,
-        ).map { (left, right) ->
-            val a = pose.getPoseLandmark(left) ?: return false
-            val b = pose.getPoseLandmark(right) ?: return false
-            if (minOf(a.inFrameLikelihood, b.inFrameLikelihood) < 0.97f) return false
-            (a.position.y + b.position.y) / 2 / height
-        }
-        return parts.zipWithNext().all { (upper, lower) -> upper < lower } && parts.last() - parts.first() > 0.4f
-    }
-
     private companion object {
         const val PLACE_INTERVAL_MS = 500L
         const val EVERYONE_INTERVAL_MS = 300L
-        const val MIN_LIKELIHOOD = 0.6f
-        const val HALF_HIDDEN = 0.3f
     }
 }
+
+/** Null when no head and shoulders can be seen. */
+internal fun Pose.toBody(width: Float, height: Float): Body? {
+    fun point(type: Int, likelihood: Float = MIN_LIKELIHOOD): Pt? = getPoseLandmark(type)
+        ?.takeIf { it.inFrameLikelihood >= likelihood }
+        ?.let { Pt(it.position.x / width, it.position.y / height) }
+        ?.takeIf { it.x in 0f..1f && it.y in 0f..1f }
+
+    fun middle(a: Pt?, b: Pt?): Pt? = when {
+        a != null && b != null -> Pt((a.x + b.x) / 2, (a.y + b.y) / 2)
+        else -> a ?: b
+    }
+
+    val eye = middle(point(PoseLandmark.LEFT_EYE), point(PoseLandmark.RIGHT_EYE)) ?: return null
+    val left = point(PoseLandmark.LEFT_SHOULDER) ?: return null
+    val right = point(PoseLandmark.RIGHT_SHOULDER) ?: return null
+    val shoulder = middle(left, right)!!
+    // The coach assumes an upright person; lying down or hanging poses would mislead it.
+    if (shoulder.y <= eye.y) return null
+    fun side(shoulder: Pt, elbow: Int, wrist: Int, hip: Int, knee: Int, ankle: Int) =
+        Side(shoulder, point(elbow), point(wrist), point(hip), point(knee), point(ankle))
+    val sides = listOf(
+        side(
+            left, PoseLandmark.LEFT_ELBOW, PoseLandmark.LEFT_WRIST,
+            PoseLandmark.LEFT_HIP, PoseLandmark.LEFT_KNEE, PoseLandmark.LEFT_ANKLE,
+        ),
+        side(
+            right, PoseLandmark.RIGHT_ELBOW, PoseLandmark.RIGHT_WRIST,
+            PoseLandmark.RIGHT_HIP, PoseLandmark.RIGHT_KNEE, PoseLandmark.RIGHT_ANKLE,
+        ),
+    ).sortedBy { it.shoulder.x }
+    val ankles = listOfNotNull(point(PoseLandmark.LEFT_ANKLE), point(PoseLandmark.RIGHT_ANKLE))
+    return Body(
+        eye = eye,
+        shoulder = shoulder,
+        shoulderWidth = hypot((left.x - right.x) * width, (left.y - right.y) * height) / height,
+        hip = middle(point(PoseLandmark.LEFT_HIP), point(PoseLandmark.RIGHT_HIP)),
+        ankle = ankles.maxByOrNull { it.y },
+        left = sides[0],
+        right = sides[1],
+        knees = middle(point(PoseLandmark.LEFT_KNEE, HALF_HIDDEN), point(PoseLandmark.RIGHT_KNEE, HALF_HIDDEN)),
+        feet = middle(point(PoseLandmark.LEFT_ANKLE, HALF_HIDDEN), point(PoseLandmark.RIGHT_ANKLE, HALF_HIDDEN)),
+        whole = isWhole(height),
+    )
+}
+
+/** Every part from head to feet is clearly there and in its place, which a coat or a car door never manages. */
+private fun Pose.isWhole(height: Float): Boolean {
+    val parts = listOf(
+        PoseLandmark.LEFT_EYE to PoseLandmark.RIGHT_EYE, PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
+        PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP, PoseLandmark.LEFT_KNEE to PoseLandmark.RIGHT_KNEE,
+        PoseLandmark.LEFT_ANKLE to PoseLandmark.RIGHT_ANKLE,
+    ).map { (left, right) ->
+        val a = getPoseLandmark(left) ?: return false
+        val b = getPoseLandmark(right) ?: return false
+        if (minOf(a.inFrameLikelihood, b.inFrameLikelihood) < 0.97f) return false
+        (a.position.y + b.position.y) / 2 / height
+    }
+    return parts.zipWithNext().all { (upper, lower) -> upper < lower } && parts.last() - parts.first() > 0.4f
+}
+
+private const val MIN_LIKELIHOOD = 0.6f
+private const val HALF_HIDDEN = 0.3f

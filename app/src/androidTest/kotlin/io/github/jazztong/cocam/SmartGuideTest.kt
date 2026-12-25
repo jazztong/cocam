@@ -114,7 +114,7 @@ class SmartGuideTest {
             assertNotNull("shows the best shot", device.wait(Until.findObject(By.desc("The best shot")), 10_000))
             saveScreenshot("guide_over_person")
             // The person in the small picture must not be coached as a second one.
-            assertTrue("still one person, but says $cardTexts", cardSays("zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
+            assertTrue("still one person, but says $cardTexts", cardSays("zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") || it.startsWith("Family") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
             // The emulator is slow here, and sometimes loses a tap.
             for (tap in 1..4) {

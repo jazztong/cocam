@@ -2,6 +2,7 @@ package io.github.jazztong.cocam
 
 import android.content.res.Resources
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.Arrangement
 import io.github.jazztong.cocam.coach.CameraMode
 import io.github.jazztong.cocam.coach.Check
 import io.github.jazztong.cocam.coach.LightTip
@@ -43,8 +44,9 @@ fun Resources.instruction(advice: Advice): String {
 
 /** What to say to them, null when they are fine as they are. */
 private fun askFor(advice: Advice): Int? = when {
-    advice.headsApart -> R.string.ask_heads
     advice.facesHidden -> R.string.ask_faces
+    advice.arrangement != null -> advice.arrangement?.request
+    advice.headsApart -> R.string.ask_heads
     advice.slumped -> R.string.ask_sit_up
     advice.stance?.seated != true && advice.posture?.upright != false -> null
     else -> when (advice.posture) {
@@ -60,6 +62,38 @@ private fun askFor(advice: Advice): Int? = when {
         else -> null
     }
 }
+
+private val Arrangement.request
+    get() = when (this) {
+        Arrangement.TURNED_TO_EACH_OTHER -> R.string.ask_turned
+        Arrangement.CLOSE_THE_GAPS -> R.string.ask_gaps
+        Arrangement.TWO_ROWS -> R.string.ask_rows
+        Arrangement.DOWN_TO_THE_CHILD -> R.string.ask_down
+        Arrangement.HAND_IN_HAND -> R.string.ask_hands
+        Arrangement.CHEEK_TO_CHEEK -> R.string.ask_cheeks
+        Arrangement.AROUND_THE_CHILD -> R.string.ask_around
+        Arrangement.STAND_BEHIND -> R.string.ask_behind
+        Arrangement.ALL_SIT -> R.string.ask_all_sit
+        Arrangement.CHILD_ON_THE_LAP -> R.string.ask_lap
+        Arrangement.LEAN_IN -> R.string.ask_lean_in
+        Arrangement.CLOSE_ON_THE_GROUND -> R.string.ask_ground
+    }
+
+private val Arrangement.label
+    get() = when (this) {
+        Arrangement.TURNED_TO_EACH_OTHER -> R.string.arrange_turned
+        Arrangement.CLOSE_THE_GAPS -> R.string.arrange_gaps
+        Arrangement.TWO_ROWS -> R.string.arrange_rows
+        Arrangement.DOWN_TO_THE_CHILD -> R.string.arrange_down
+        Arrangement.HAND_IN_HAND -> R.string.arrange_hands
+        Arrangement.CHEEK_TO_CHEEK -> R.string.arrange_cheeks
+        Arrangement.AROUND_THE_CHILD -> R.string.arrange_around
+        Arrangement.STAND_BEHIND -> R.string.arrange_behind
+        Arrangement.ALL_SIT -> R.string.arrange_all_sit
+        Arrangement.CHILD_ON_THE_LAP -> R.string.arrange_lap
+        Arrangement.LEAN_IN -> R.string.arrange_lean_in
+        Arrangement.CLOSE_ON_THE_GROUND -> R.string.arrange_ground
+    }
 
 /** What the app has decided on, such as "City, full body, hands in pockets". */
 fun Resources.planText(advice: Advice): String = listOfNotNull(
@@ -84,10 +118,10 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         Shot.UPPER_BODY -> if (advice.stance?.seated == true) R.string.plan_seated_upper else R.string.plan_upper
         Shot.HALF_BODY -> R.string.plan_half
         Shot.CLOSE_UP -> R.string.plan_close
-        Shot.GROUP -> R.string.plan_group
+        Shot.GROUP -> if (advice.family) R.string.plan_family else R.string.plan_group
         Shot.AUTO -> null
     },
-    advice.posture?.label ?: R.string.plan_candid.takeIf { advice.candid },
+    advice.arrangement?.label ?: advice.posture?.label ?: R.string.plan_candid.takeIf { advice.candid },
 ).joinToString(" · ") { getString(it) }
 
 val Posture.label

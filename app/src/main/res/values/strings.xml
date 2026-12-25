@@ -50,6 +50,18 @@
     <string name="ask_together">Ask them to hold their hands together in front</string>
     <string name="ask_sit_up">Ask them to sit up and look towards the light</string>
     <string name="ask_faces">Walk around them until you see their faces</string>
+    <string name="ask_turned">Ask them to stand close, turned to each other</string>
+    <string name="ask_gaps">Ask them to close the gaps, arms around each other</string>
+    <string name="ask_rows">Ask the front row to kneel, the others close behind</string>
+    <string name="ask_down">Ask the grown-ups to kneel beside the child</string>
+    <string name="ask_hands">Ask them to walk hand in hand, the child in the middle</string>
+    <string name="ask_cheeks">Ask them to lift the child to their face, cheeks close</string>
+    <string name="ask_around">Ask everyone to come close around the little one</string>
+    <string name="ask_behind">Ask those who stand to step behind, hands on the shoulders</string>
+    <string name="ask_all_sit">Ask everyone to sit down, close together</string>
+    <string name="ask_lap">Ask them to take the child on the lap</string>
+    <string name="ask_lean_in">Ask them to lean in, heads close together</string>
+    <string name="ask_ground">Ask them to sit close on the ground, knees to the middle</string>
     <string name="ask_heads">Ask the taller one to go down, heads side by side</string>
     <string name="shoot">Perfect. Take the photo!</string>
 
@@ -95,6 +107,19 @@
     <string name="plan_half">Half body</string>
     <string name="plan_close">Face</string>
     <string name="plan_group">Group</string>
+    <string name="plan_family">Family</string>
+    <string name="arrange_turned">Turned to each other</string>
+    <string name="arrange_gaps">Close together</string>
+    <string name="arrange_rows">Two rows</string>
+    <string name="arrange_down">Down to the child</string>
+    <string name="arrange_hands">Hand in hand</string>
+    <string name="arrange_cheeks">Cheek to cheek</string>
+    <string name="arrange_around">Around the little one</string>
+    <string name="arrange_behind">Some sit, some behind</string>
+    <string name="arrange_all_sit">All sitting</string>
+    <string name="arrange_lap">Child on the lap</string>
+    <string name="arrange_lean_in">Heads together</string>
+    <string name="arrange_ground">On the ground</string>
     <string name="posture_one_leg">Weight on one leg</string>
     <string name="posture_hip">Hand on hip</string>
     <string name="posture_pockets">Hands in pockets</string>
@@ -129,7 +154,7 @@
     <string name="shot_full">Full</string>
     <string name="shot_half">Half</string>
     <string name="shot_close">Face</string>
-    <string name="shot_group">Group</string>
+    <string name="shot_group">Family, group</string>
 
     <string name="option_voice">Voice</string>
     <string name="option_auto_shutter">Auto shutter</string>

@@ -14,9 +14,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.Arrangement
 import io.github.jazztong.cocam.coach.Bone
 import io.github.jazztong.cocam.coach.Coach
 import io.github.jazztong.cocam.coach.Limb
+import io.github.jazztong.cocam.coach.Placed
 import io.github.jazztong.cocam.coach.PoseMatch
 import io.github.jazztong.cocam.coach.Pt
 
@@ -46,6 +48,26 @@ fun PoseFigure(pose: PoseMatch, modifier: Modifier = Modifier) {
         val across = listOf(pose.pose.left, pose.pose.right)
             .flatMap { listOfNotNull(it.shoulder, it.elbow, it.wrist, it.hip, it.knee, it.ankle) }.map { it.x }
         figure(pose, Offset(center.x - (across.min() + across.max()) / 2 * torso, torso * (HEAD + 0.05f)), torso)
+    }
+}
+
+/** Several people as they should come together, small and whole. */
+@Composable
+fun ArrangementFigure(arrangement: Arrangement, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val people = arrangement.people
+        fun across(one: Placed) = listOf(one.pose.left, one.pose.right).flatMap { side ->
+            listOfNotNull(side.shoulder, side.elbow, side.wrist, side.hip, side.knee, side.ankle).map { one.x + it.x * one.size }
+        }
+        val left = people.flatMap(::across).min() - EDGES
+        val right = people.flatMap(::across).max() + EDGES
+        val high = people.maxOf { it.drop + it.size * HEAD }
+        val unit = minOf(size.width / (right - left), size.height / high)
+        for (one in people) {
+            val x = center.x + (one.x - (left + right) / 2) * unit
+            val y = (size.height + high * unit) / 2 - one.drop * unit
+            figure(PoseMatch(one.pose, emptyMap()), Offset(x, y), one.size * unit)
+        }
     }
 }
 
@@ -95,3 +117,6 @@ private fun DrawScope.figure(match: PoseMatch, shoulders: Offset, torso: Float) 
 
 private val Outline = Color(0xFF20262C)
 private const val EDGE = 0.06f
+
+/** Half of a thick limb with its outline. */
+private const val EDGES = 0.15f

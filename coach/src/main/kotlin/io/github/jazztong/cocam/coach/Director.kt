@@ -58,6 +58,7 @@ enum class Thing(internal val labels: Set<String>) {
  * @param sideX where to stand when off-centre
  * @param postures best first
  * @param natural when the person looks best as they are, without a pose
+ * @param arrangements for several people, best first
  * @param tip a direction in words, when someone wiser than this file had one
  * @param skyFirst whether the sky or the land deserves two thirds of a picture of the place, null when unknown
  * @param thing what the picture is about while nobody is in it, null for the place itself
@@ -72,6 +73,7 @@ data class Plan(
     val tip: String? = null,
     val sightX: Float? = null,
     val natural: Boolean = false,
+    val arrangements: List<Arrangement> = emptyList(),
     val skyFirst: Boolean? = null,
     val thing: Thing? = null,
 )

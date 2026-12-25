@@ -219,7 +219,7 @@ class CoachTest {
     private fun group(vararg xs: Float, size: Float = 0.08f, y: Float = 0.34f, pitch: Float = 0f): Advice {
         val coach = Coach()
         val faces = xs.map { Face(Box(it - size / 2, y - size / 2, it + size / 2, y + size / 2)) }
-        return (0L..1000L step 50).map {
+        return (0L..7000L step 50).map {
             coach.advise(Frame(it, 0.75f, 0.66f, 0f, pitch, faces = faces, zoom = 1f, maxZoom = 1f))
         }.last()
     }
@@ -838,7 +838,8 @@ class ScoreTest {
         val coach = Coach()
         var time = 0L
         return frames.map { frame ->
-            (0..30).map { time += 50; coach.advise(frame.copy(timeMs = time)) }.last().score!!
+            // Long enough for a group to be asked to come together.
+            (0..130).map { time += 50; coach.advise(frame.copy(timeMs = time)) }.last().score!!
         }
     }
 

@@ -226,7 +226,9 @@ private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier, c
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val pose = advice?.pose?.takeIf { advice.instruction.move == Move.POSE }
-            if (pose != null) PoseFigure(pose, if (compact) Modifier.size(30.dp, 46.dp) else Modifier.size(38.dp, 60.dp))
+            val together = advice?.arrangement?.takeIf { advice.instruction.move == Move.POSE && !advice.facesHidden }
+            if (together != null) ArrangementFigure(together, if (compact) Modifier.size(56.dp, 46.dp) else Modifier.size(72.dp, 60.dp))
+            else if (pose != null) PoseFigure(pose, if (compact) Modifier.size(30.dp, 46.dp) else Modifier.size(38.dp, 60.dp))
             else MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 32.dp else 48.dp), advice?.shot)
             ShotScore(advice)
         }

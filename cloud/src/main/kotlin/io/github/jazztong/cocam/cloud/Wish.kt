@@ -1,6 +1,7 @@
 package io.github.jazztong.cocam.cloud
 
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.Arrangement
 import io.github.jazztong.cocam.coach.Shot
 import io.github.jazztong.cocam.coach.Stance
 
@@ -44,11 +45,26 @@ fun wishFor(plan: Advice): String {
         Stance.LEANING -> "They stay leaning on what they lean on now."
         Stance.STANDING, null -> null
     }
-    val heads = if (advice.headsApart) "The taller ones crouch or bend down, so that all heads are close together." else null
+    val together = when (advice.arrangement) {
+        Arrangement.TURNED_TO_EACH_OTHER -> "They stand close, turned to each other."
+        Arrangement.CLOSE_THE_GAPS -> "They stand close together, arms around each other."
+        Arrangement.TWO_ROWS -> "Two rows: the front row kneels, the others stand close behind."
+        Arrangement.DOWN_TO_THE_CHILD -> "The grown-ups kneel beside the child, so that all heads are close."
+        Arrangement.HAND_IN_HAND -> "They walk hand in hand towards the camera, the child in the middle."
+        Arrangement.CHEEK_TO_CHEEK -> "The child is held up at the face of the one who carries it, cheeks close."
+        Arrangement.AROUND_THE_CHILD -> "Everyone stands close around the little one, who is held in the middle."
+        Arrangement.STAND_BEHIND -> "Those who sit stay seated, and the others stand right behind them, hands on their shoulders."
+        Arrangement.ALL_SIT -> "Everyone sits, close together."
+        Arrangement.CHILD_ON_THE_LAP -> "The child sits on the lap of a grown-up."
+        Arrangement.LEAN_IN -> "They lean in, heads close together."
+        Arrangement.CLOSE_ON_THE_GROUND -> "They sit close together on the ground, knees to the middle."
+        null -> null
+    }
+    val heads = if (advice.headsApart && together == null) "The taller ones crouch or bend down, so that all heads are close together." else null
     return listOfNotNull(
         "This is what my phone camera sees now. Make the photo that a professional would take here with the same phone.",
         "Keep the same place, weather and time of day, and the same format, upright or sideways.",
-        "Framing: $framing", people, place, stance, pose, heads, advice.tip?.let { "Also: $it" },
+        "Framing: $framing", people, place, stance, pose, together, heads, advice.tip?.let { "Also: $it" },
         "It must look like a real photo that I can take from about here. " +
             "Leave out all lines, buttons, words and frames that an app has drawn over the picture.",
     ).joinToString("\n")

@@ -34,7 +34,7 @@ class CompanyTest {
     @Test fun `a thing that looks a little like a person is left out`() {
         val hand = at(0.74f, 0.01f, 0.9f, 0.36f, sure = 0.4f)
         assertTrue(Company.of(listOf(hand), emptyList()).isEmpty())
-        assertEquals(listOf(hand.box), Company.of(listOf(hand), listOf(Face(Box(0.78f, 0.03f, 0.86f, 0.12f), 0f, 1f))))
+        assertEquals(listOf(hand), Company.of(listOf(hand), listOf(Face(Box(0.78f, 0.03f, 0.86f, 0.12f), 0f, 1f))))
     }
 
     @Test fun `once framed they are asked for their faces and then left alone`() {
@@ -48,7 +48,7 @@ class CompanyTest {
         val main = at(0.18f, 0.25f, 0.85f, 0.99f)
         val behind = at(0.75f, 0.36f, 0.98f, 1f)
         val face = Face(Box(0.4f, 0.28f, 0.6f, 0.45f))
-        assertEquals(listOf(main.box), Company.of(listOf(main, behind), listOf(face)))
+        assertEquals(listOf(main), Company.of(listOf(main, behind), listOf(face)))
         assertEquals("two who both look", 2, Company.of(listOf(main, behind), listOf(face, Face(Box(0.82f, 0.38f, 0.9f, 0.46f)))).size)
         assertTrue("a crowd", Company.of(List(5) { at(it * 0.2f, 0.7f, it * 0.2f + 0.05f, 0.9f) }, emptyList()).isEmpty())
         assertEquals("too far apart", 1, Company.of(listOf(at(0f, 0.2f, 0.2f, 0.9f), at(0.8f, 0.2f, 0.98f, 0.9f)), emptyList()).size)

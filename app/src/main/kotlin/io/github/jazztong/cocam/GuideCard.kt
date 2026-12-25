@@ -115,9 +115,11 @@ fun GuideCard(
     val icon = @Composable {
         Column(Modifier.widthIn(min = 38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val pose = advice?.pose?.takeIf { advice.instruction.move in POSING }
-            if (pose != null) PoseFigure(pose, Modifier.size(30.dp, 54.dp))
+            val together = advice?.arrangement?.takeIf { advice.instruction.move == Move.POSE && !advice.facesHidden }
+            if (together != null) ArrangementFigure(together, Modifier.size(66.dp, 54.dp))
+            else if (pose != null) PoseFigure(pose, Modifier.size(30.dp, 54.dp))
             else MoveIcon(advice?.instruction?.move, if (ready) Good else Adjust, Modifier.size(32.dp), advice?.shot)
-            if (pose == null) ShotScore(advice)
+            if (pose == null && together == null) ShotScore(advice)
         }
     }
     val buttons = @Composable {

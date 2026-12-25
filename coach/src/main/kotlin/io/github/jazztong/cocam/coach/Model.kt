@@ -143,6 +143,10 @@ data class Advice(
     val slumped: Boolean = false,
     /** Some heads of a group are far above the others, as with a child beside an adult. */
     val headsApart: Boolean = false,
+    /** How several people should come together, null when they are fine as they are. */
+    val arrangement: Arrangement? = null,
+    /** There are children among the grown-ups. */
+    val family: Boolean = false,
     /** People who belong in the picture turn their faces away, so another place to stand would be better. */
     val facesHidden: Boolean = false,
     /** How good the picture would be now, from 1 to 10; null while there is nothing to judge. */

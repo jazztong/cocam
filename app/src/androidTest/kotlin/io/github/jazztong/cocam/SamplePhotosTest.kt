@@ -11,6 +11,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import io.github.jazztong.cocam.coach.Advice
+import io.github.jazztong.cocam.coach.Arrangement
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
 import io.github.jazztong.cocam.coach.CameraMode
@@ -103,6 +104,7 @@ class SamplePhotosTest {
             stances[name.removeSuffix(".jpg")]?.takeIf { advice.shot != Shot.GROUP }?.let { wrongly("stance", advice.stance, it) },
             "$name is posed for another stance: ${advice.posture}".takeIf { advice.stance?.let { it !in (advice.posture?.stances ?: setOf(it)) } == true },
             "$name cuts through the legs".takeIf { advice.stance?.seated == true && advice.shot in listOf(Shot.HALF_BODY, Shot.FULL_BODY, Shot.SCENIC) },
+            arrangements[name.removeSuffix(".jpg")]?.let { right -> "$name comes together as ${advice.arrangement}".takeIf { advice.arrangement !in right } },
             if (name.startsWith("empty")) wrongly("thing", advice.thing, things[name.removeSuffix(".jpg")]) else null,
             "$name poses someone who looks away".takeIf { name.startsWith("back") && (advice.subject == null || !advice.candid) },
             "$name has no preview".takeIf { samplePhoto(photo, advice) == null },
@@ -114,7 +116,7 @@ class SamplePhotosTest {
             "light=${advice.lightTip} thing=${advice.thing} candid=${advice.candid} sunset=${advice.sunset} zoom=${advice.zoom} " +
             "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
             "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture} " +
-            "stance=${advice.stance} slumped=${advice.slumped} apart=${advice.headsApart} hidden=${advice.facesHidden}"
+            "stance=${advice.stance} slumped=${advice.slumped} apart=${advice.headsApart} hidden=${advice.facesHidden} together=${advice.arrangement} family=${advice.family}"
 
     private fun save(name: String, lines: List<String>) {
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
@@ -141,7 +143,7 @@ class SamplePhotosTest {
         val marks = pose.allPoseLandmarks.joinToString(";") {
             "%.3f,%.3f,%.2f".format(it.position.x / photo.width, it.position.y / photo.height, it.inFrameLikelihood)
         }
-        val all = people.everyone.joinToString(";") { "%s,%.2f".format(it.box.short(), it.sure) }
+        val all = people.everyone.joinToString(";") { "%s,%.2f,%s".format(it.box.short(), it.sure, it.stance) }
         return "faces=$faces|labels=${people.labels}|pose=$marks|all=$all"
     }
 
@@ -187,6 +189,14 @@ class SamplePhotosTest {
             "person_child_on_a_bike" to Stance.SITTING, "other_wheelchairs" to Stance.SITTING,
             "person_on_a_block" to Stance.LOW, "person_soles_together" to Stance.LOW, "person_legs_folded" to Stance.LOW,
             "person_leaning_on_a_truck" to Stance.LEANING,
+        )
+        val standing = setOf(Arrangement.CLOSE_THE_GAPS, Arrangement.TWO_ROWS)
+        val arrangements = mapOf(
+            "group_two_on_chairs" to setOf(Arrangement.LEAN_IN), "group_children_in_a_row" to setOf(Arrangement.LEAN_IN),
+            "group_cafe" to setOf(Arrangement.LEAN_IN), "group_older_couple" to setOf(Arrangement.LEAN_IN),
+            "group_family_with_a_baby" to setOf(Arrangement.AROUND_THE_CHILD, Arrangement.LEAN_IN),
+            "group_family_on_the_beach" to setOf(Arrangement.CHEEK_TO_CHEEK, Arrangement.AROUND_THE_CHILD, Arrangement.LEAN_IN),
+            "group_three_friends" to standing, "group_three_walking" to standing, "group_five_on_stage" to standing,
         )
         val things = mapOf(
             "empty_cake" to Thing.FOOD, "empty_melon" to Thing.FOOD, "empty_two_fruits" to Thing.FOOD,

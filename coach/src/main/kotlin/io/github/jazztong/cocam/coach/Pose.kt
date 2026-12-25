@@ -187,7 +187,7 @@ private const val THIGH = 0.84f
 private const val SHIN = 0.86f
 
 /** Each pair holds the angle of the upper and the lower bone. */
-private fun pose(
+internal fun pose(
     armL: Pair<Float, Float>, armR: Pair<Float, Float>,
     legL: Pair<Float, Float>, legR: Pair<Float, Float>,
     hipShift: Float = 0f,

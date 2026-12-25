@@ -146,3 +146,10 @@ low=nicrandy/Chakra_yoga/2dd2196f62fef98f6d2d0a9d465fa08c12d28753/example_poses
 fetch person_on_a_block "$low/1.jpg"
 fetch person_soles_together "$low/3.jpg"
 fetch person_legs_folded "$low/57.jpg"
+
+# Families and friends, from the samples of Azure's face service.
+azure=Azure-Samples/cognitive-services-sample-data-files/65af3b93cab5f45c76594f3265210646d4b3809e/Face/images
+fetch group_cafe "$azure/detection4.jpg"
+fetch group_family_with_a_baby "$azure/detection5.jpg"
+fetch group_family_on_the_beach "$azure/identification1.jpg"
+fetch group_older_couple "$azure/test-image-person-group.jpg"

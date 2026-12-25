@@ -32,6 +32,7 @@ class Coach {
     private val legsHidden = Latch()
     private val stance = Settled<Stance?>(null)
     private val busy = Latch()
+    private val arranger = Arranger()
     private val dark = Latch()
 
     /**
@@ -67,7 +68,8 @@ class Coach {
         val together = company.size >= 2 || group != null
         val person = if (!together && shot != Shot.GROUP) smooth(near) else null
         // Too far away or turned too far for the detector of bodies.
-        val figure = if (!together && person == null) company.firstOrNull() else null
+        val figure = if (!together && person == null) company.firstOrNull()?.box else null
+        if (!together) arranger.forget()
         if (!together && person == null && figure == null) {
             if (shot != Shot.AUTO) return invite(frame, shot, plan, poseTurn)
             val place = view(frame, plan)
@@ -86,7 +88,7 @@ class Coach {
             figure != null && figure.height < 0.4f -> false
             else -> busy.follow(near.faces.none { abs(it.yawDeg) <= CANDID_YAW }, frame.timeMs)
         }
-        val held = person?.let { stance.follow(Stance.of(it, torsoOf(it), frame.aspect), frame.timeMs) }
+        val held = person?.let { stance.follow(stanceOf(it, frame.aspect), frame.timeMs) }
         // Folded legs hide the feet from the detector, but on the ground they are not far from where it thinks.
         val whole = if (held == Stance.LOW && person.ankle == null) person.copy(ankle = person.feet) else person
         val subject = if (company.size >= 2) {
@@ -114,12 +116,18 @@ class Coach {
         val match = posture?.let { if (actual != null) judge.judge(it.pose, actual) else PoseMatch(it.pose, emptyMap()) }
         judgeAs(subject.shot)
         val headsApart = if (group != null) areApart(group) else company.size >= 2 && !candid && areUneven(company)
-        val facesHidden = candid && company.size in 2..4 && company[0].height > 0.4f &&
-            company.any { Company.faceOf(it, near.faces) == null }
+        val facesHidden = candid && company.size in 2..4 && company[0].box.height > 0.4f &&
+            company.any { Company.faceOf(it.box, near.faces) == null }
         val judgedMove = evaluate(subject, frame, match, actual, candid)
         val slumped = candid && held == Stance.SITTING && posture == null
-        val request = if (headsApart) HEADS else if (facesHidden) FACES else if (slumped) SIT_UP else posture.takeIf { it?.upright == false || held?.seated == true }
-        val next = if (judgedMove.move == Move.SHOOT && isAsking(request, frame.timeMs)) Instruction(Move.POSE) else judgedMove
+        val fitting = if (!together || candid) emptyList()
+        else if (company.size >= 2) Arranger.fitting(company, plan.scene, plan.arrangements)
+        else listOf(if (areSpread(group!!)) Arrangement.CLOSE_THE_GAPS else Arrangement.LEAN_IN)
+        val arrangement = if (together) arranger.choose(fitting, poseTurn, frame.timeMs) else null
+        val request = if (facesHidden) FACES else arrangement ?: if (headsApart) HEADS else if (slumped) SIT_UP else posture.takeIf { it?.upright == false || held?.seated == true }
+        val right = judgedMove.move == Move.SHOOT
+        val next = if (right && isAsking(request, frame.timeMs)) Instruction(Move.POSE) else judgedMove
+        if (right && arrangement != null && request == arrangement && next.move == Move.SHOOT) arranger.wasAsked()
         val tip = lightTip(frame.light, dark.value)
         if (tip == null) passed += Check.LIGHT else passed -= Check.LIGHT
         score.rate(Check.LIGHT, if (tip == null) 1f else 0f)
@@ -140,6 +148,8 @@ class Coach {
             slumped = slumped,
             headsApart = headsApart,
             facesHidden = facesHidden,
+            arrangement = arrangement,
+            family = company.size >= 2 && Arranger.isFamily(company),
             score = score.read(ready = next.move == Move.SHOOT),
         )
     }
@@ -259,6 +269,12 @@ class Coach {
     private fun areApart(faces: List<Face>): Boolean {
         val heights = faces.map { it.box.centerY }
         return faces.size <= 4 && heights.max() - heights.min() > 1.8f * faces.map { it.box.height }.average()
+    }
+
+    /** More than a person fits between two of them. */
+    private fun areSpread(faces: List<Face>): Boolean {
+        val gaps = faces.map { it.box.centerX }.sorted().zipWithNext { a, b -> b - a }
+        return gaps.isNotEmpty() && gaps.max() > 4f * faces.map { it.box.width }.average()
     }
 
     /** Someone who sits is shown down to the feet or cut at the table, but never through the legs. */
@@ -489,11 +505,11 @@ class Coach {
 
     // --- Group ---
 
-    private var company = emptyList<Box>()
+    private var company = emptyList<Someone>()
     private var companyMs = 0L
 
     /** Who the picture is about. They stay for a moment when the detector misses one. */
-    private fun companyIn(frame: Frame, shot: Shot): List<Box> {
+    private fun companyIn(frame: Frame, shot: Shot): List<Someone> {
         val now = Company.of(frame.everyone, frame.faces)
         if (now.size >= company.size || frame.timeMs - companyMs > LOST_MS) {
             company = now
@@ -503,23 +519,25 @@ class Coach {
     }
 
     /** As with a child beside an adult, both standing on the same ground. */
-    private fun areUneven(people: List<Box>): Boolean {
+    private fun areUneven(company: List<Someone>): Boolean {
+        val people = company.map { it.box }
         val tall = people.maxOf { it.height }
         val level = people.maxOf { it.bottom } - people.minOf { it.bottom } < tall * 0.2f
         return people.size <= 4 && level && people.maxOf { it.top } - people.minOf { it.top } > tall * 0.3f
     }
 
     /** All of them, with a little room on every side. Someone cut off at the legs stays that way. */
-    private fun companySubject(people: List<Box>, faces: List<Face>?, frame: Frame): Subject {
+    private fun companySubject(company: List<Someone>, faces: List<Face>?, frame: Frame): Subject {
+        val people = company.map { it.box }
         val boxes = people + faces.orEmpty().map { it.box }
         val box = Box(boxes.minOf { it.left }, boxes.minOf { it.top }, boxes.maxOf { it.right }, boxes.maxOf { it.bottom })
-        val tall = people.maxOf { it.height }
         val whole = box.height <= WHOLE || box.bottom < 0.98f
         val ratio = max(box.width / 0.86f, if (whole) box.height / WHOLE else 0f)
         // The feet have the ground below them, or else the heads have a little air above.
         val bottom = if (whole) 0.94f else COMPANY_TOP + box.height / ratio
         val half = box.width / ratio / 2
-        val meters = STANDING_M / tall
+        val tallest = company.maxBy { it.box.height }
+        val meters = (if (tallest.stance?.seated == true) SEATED_M else STANDING_M) / tallest.box.height
         // The height of the chest of the smallest one.
         val low = people.maxBy { it.top }
         val lensLevelY = low.top + min(low.height, 1 - low.top) * 0.3f
@@ -681,6 +699,9 @@ class Coach {
             return Body(eye, Pt(eye.x, eye.y + torso * EYE_TO_SHOULDER), torso * SHOULDER_WIDTH, faceHeight = face.box.height)
         }
 
+        /** How someone holds themselves, null when that is not clear. */
+        fun stanceOf(b: Body, aspect: Float) = Stance.of(b, torsoOf(b), aspect)
+
         private fun torsoOf(b: Body): Float {
             val fromHead = (b.shoulder.y - b.eye.y) / EYE_TO_SHOULDER
             val fromWidth = b.shoulderWidth / SHOULDER_WIDTH
@@ -703,6 +724,7 @@ class Coach {
 
         /** Between adults and children, and those who bend or sit. */
         private const val STANDING_M = 1.4f
+        private const val SEATED_M = 1.1f
         private const val HOLD_MS = 350L
         private const val LOST_MS = 700L
         private const val CANDID_YAW = 30f
@@ -743,7 +765,7 @@ class Coach {
 }
 
 /** Follows something that has to last for a moment, so one odd frame changes nothing. */
-private open class Settled<T>(private val start: T) {
+internal open class Settled<T>(private val start: T) {
     var value = start
         private set
     private var known = false

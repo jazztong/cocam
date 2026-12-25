@@ -175,7 +175,7 @@ object DebugLog {
         advice.lightTip?.let { "light $it" }, advice.subject?.let { "person ${textOf(it)}" }, advice.target?.let { "place ${textOf(it)}" },
         advice.view?.let { "frame ${textOf(it)}" }, advice.posture?.let { "pose $it" }, advice.tip?.let { "tip $it" },
         "sunset".takeIf { advice.sunset }, advice.skyFirst?.let { if (it) "sky first" else "land first" }, "natural".takeIf { advice.candid },
-        advice.thing?.let { "of a $it" }, "dark".takeIf { advice.dark },
+        advice.arrangement?.let { "together $it" }, "family".takeIf { advice.family }, advice.thing?.let { "of a $it" }, "dark".takeIf { advice.dark },
     ).joinToString(", ")
 
     fun textOf(box: Box) = "%.2f,%.2f to %.2f,%.2f".format(Locale.ROOT, box.left, box.top, box.right, box.bottom)
