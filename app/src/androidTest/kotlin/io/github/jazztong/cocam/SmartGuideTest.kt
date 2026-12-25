@@ -134,7 +134,8 @@ class SmartGuideTest {
             // The box itself must never be taken for a person.
             repeat(8) {
                 Thread.sleep(1_000)
-                assertTrue("still sees nobody, but says $cardTexts", cardSays("view alone", 0))
+                val alone = cardSays("view alone", 0)
+                assertTrue("still sees nobody, but says $cardTexts", alone)
             }
             saveScreenshot("guide_over_empty")
             clickSteadily(By.desc("The best shot"))

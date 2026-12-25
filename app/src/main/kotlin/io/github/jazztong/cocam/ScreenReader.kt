@@ -46,6 +46,15 @@ class ScreenReader(
 
     /** The part of the screen that the small sample picture hides, as fractions. */
     @Volatile var patch: Box? = null
+        set(value) {
+            val now = SystemClock.elapsedRealtime()
+            // It stays on the screen for a moment after it was moved or taken away.
+            field?.takeIf { it != value }?.let { old -> leaving = leaving.filter { it.second > now } + (old to now + LEAVING_MS) }
+            field = value
+        }
+
+    /** Where the sample picture was until just now, and until when to expect it there. */
+    @Volatile private var leaving = emptyList<Pair<Box, Long>>()
 
     private class Seen(val picture: Bitmap, val turn: Int, val timeMs: Long)
 
@@ -198,7 +207,7 @@ class ScreenReader(
         val w = (area.width * width).roundToInt().coerceAtMost(width - left)
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
-        patch?.let { cover(picture, it, area) }
+        (leaving.filter { newestMs < it.second }.map { it.first } + listOfNotNull(patch)).forEach { cover(picture, it, area) }
         lastSeen = Seen(picture, turn, newestMs)
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
@@ -272,6 +281,7 @@ class ScreenReader(
 
     private companion object {
         const val STRIP = 3
+        const val LEAVING_MS = 1000L
         const val LONG_SIDE = 1200
         const val MIN_INTERVAL_MS = 100L
         const val REPEAT_MS = 400L
