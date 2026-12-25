@@ -20,7 +20,7 @@ def feed(wish="man_right", size=1024):
         "timestep": np.array([1000], np.float16),
         "encoder_hidden_states": words,
         "encoder_attention_mask": (np.arange(WORDS) < len(wish)).astype(np.float16)[None],
-        "time_ids": np.array([[size, size]], np.float16),
+        "time_ids": np.array([[1024, 1024]], np.float16),
     }
 
 

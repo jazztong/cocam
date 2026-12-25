@@ -36,8 +36,6 @@ if not sys.argv[1].endswith(".onnx"):  # The size, and which piece to simulate i
         inputs = {i.name: known[i.name] for i in session.get_inputs()}
         outputs = dict(zip([o.name for o in session.get_outputs()], session.run(None, inputs)))
         known.update(outputs)
-        if "noise_pred" in outputs:
-            known["latent"] = outputs["noise_pred"]
         with open(f"{file}.values", "wb") as values:
             pickle.dump((inputs, outputs), values)
     print("all pieces on the processor", describe(list(outputs.values())[0]), flush=True)

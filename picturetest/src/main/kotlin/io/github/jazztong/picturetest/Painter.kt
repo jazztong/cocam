@@ -230,7 +230,7 @@ class Painter(private val context: Context, files: ModelFiles, private val setup
                             buffer.put(ByteBuffer.wrap(words).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer())
                         },
                         "encoder_attention_mask" to tensor(FloatArray(WORDS) { if (it < count) 1f else 0f }, 1, WORDS),
-                        "time_ids" to tensor(floatArrayOf(size.toFloat(), size.toFloat()), 1, 2),
+                        "time_ids" to tensor(floatArrayOf(TOLD, TOLD), 1, 2),
                     ),
                     pieceSeconds,
                 )
@@ -334,6 +334,9 @@ class Painter(private val context: Context, files: ModelFiles, private val setup
         /** The AI chip wants one fixed length, so shorter wishes are filled up and the rest is masked. */
         private const val WORDS = 64
         private const val WORD_SIZE = 2048
+
+        /** The size that the model is told. It draws smaller pictures much better when it hears its usual size. */
+        private const val TOLD = 1024f
 
         /** e to the power 1.15 */
         private const val STRETCH = 3.158193f

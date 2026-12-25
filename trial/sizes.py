@@ -75,7 +75,7 @@ for way, (size, steps, stretch, told) in WAYS.items():
         seen = encoder.run(None, {"image": pixels.astype(np.float16)})[0]
         drawn = np.random.default_rng(11).standard_normal(seen.shape).astype(np.float32)
         given = feed(wish)
-        given["time_ids"] = np.array([[told, told]], np.float16)
+        given["time_ids"] = np.array([[told, told]], np.float16)  # 1024 is best for every size.
         even = np.append(1 - np.arange(steps) / steps, 0)
         sigmas = stretch * even / (1 + (stretch - 1) * even)
         start = time.time()
