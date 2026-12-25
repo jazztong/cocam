@@ -51,9 +51,9 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
             val all = listOf(files.encoder) + pieces(files.unet.parentFile!!) + files.decoder
             if (chip == Chip.AI) {
                 // One piece at a time, because preparing takes several times the memory of the piece itself.
-                all.forEachIndexed { index, file ->
-                    if (onProcessor(file)) return@forEachIndexed
-                    say("Preparing the ${chip.label}, part ${index + 1} of ${all.size}. This happens once.")
+                val parts = all.filterNot(::onProcessor)
+                parts.forEachIndexed { index, file ->
+                    say("Preparing the ${chip.label}, part ${index + 1} of ${parts.size}. This happens once.")
                     prepare(file)
                 }
             }
@@ -78,8 +78,12 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         }
     }
 
-    /** Half precision, which is all that the AI chip has, spoils the piece that gets the wish and the time ready. */
-    private fun onProcessor(file: File) = chip == Chip.PROCESSOR || "processor" in file.name
+    /**
+     * Half precision, which is all that the AI chip has, spoils the piece that gets the wish and the time ready, and
+     * blurs what the encoder sees. Both are small enough for the processor.
+     */
+    private fun onProcessor(file: File) =
+        chip == Chip.PROCESSOR || "processor" in file.name || "encoder" in file.name
 
     private fun kept(file: File) = File(compiled, "${chip.name}_${file.name}")
     private fun finished(file: File) = File(compiled, "${kept(file).name}$FINISHED")
