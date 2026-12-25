@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         scene: [beach, sunset, bay]
-        sizes: ["1024", "768", "640 512"]
+        sizes: ["1024", "768", "640"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6

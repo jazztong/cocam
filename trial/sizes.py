@@ -20,14 +20,15 @@ SCENES = {
 # Size, steps, how strongly the early steps are stretched (3.157 is what the original does at 1024), the size it is told.
 WAYS = {
     "1024_4": (1024, 4, 3.157, 1024),
-    "1024_3": (1024, 3, 3.157, 1024),
     "1024_2": (1024, 2, 3.157, 1024),
-    "768_4": (768, 4, 3.157, 1024),
-    "768_4_told": (768, 4, 3.157, 768),
-    "768_4_less": (768, 4, 2.333, 768),
-    "768_3": (768, 3, 3.157, 1024),
-    "640_4": (640, 4, 3.157, 1024),
-    "512_4": (512, 4, 3.157, 1024),
+    "1024_1": (1024, 1, 3.157, 1024),
+    "768_4": (768, 4, 3.157, 768),
+    "768_3": (768, 3, 3.157, 768),
+    "768_2": (768, 2, 3.157, 768),
+    "768_2_told": (768, 2, 3.157, 1024),
+    "640_3": (640, 3, 3.157, 640),
+    "640_2": (640, 2, 3.157, 640),
+    "640_2_told": (640, 2, 3.157, 1024),
 }
 
 
@@ -72,7 +73,7 @@ for way, (size, steps, stretch, told) in WAYS.items():
             before.save(out / f"{scene}_0.jpg", quality=88)
         pixels = np.asarray(before, np.float32).transpose(2, 0, 1)[None] / 127.5 - 1
         seen = encoder.run(None, {"image": pixels.astype(np.float16)})[0]
-        drawn = np.random.default_rng(7).standard_normal(seen.shape).astype(np.float32)
+        drawn = np.random.default_rng(11).standard_normal(seen.shape).astype(np.float32)
         given = feed(wish)
         given["time_ids"] = np.array([[told, told]], np.float16)
         even = np.append(1 - np.arange(steps) / steps, 0)
