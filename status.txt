@@ -1,0 +1,10 @@
+Processor, 768 pixels, 2 steps
+Drawing, step 1 of 2
+
+768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+
+1024 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+
+768 pixels, 2 steps, prepared longer did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+
+Graphics chip, 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found

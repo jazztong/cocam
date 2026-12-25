@@ -1,0 +1,182 @@
+12-25 21:32:46.567  3736  3758 I TestRunner: started: startsToDraw(io.github.jazztong.picturetest.PictureTest)
+12-25 21:32:52.931  3736  3758 I System.out: PictureTest: Downloading 6 of 788 MB. This happens once.
+12-25 21:32:55.943  3736  3758 I System.out: PictureTest: Downloading 24 of 788 MB. This happens once.
+12-25 21:32:58.945  3736  3758 I System.out: PictureTest: Downloading 42 of 788 MB. This happens once.
+12-25 21:33:01.948  3736  3758 I System.out: PictureTest: Downloading 56 of 788 MB. This happens once.
+12-25 21:33:04.956  3736  3758 I System.out: PictureTest: Downloading 66 of 788 MB. This happens once.
+12-25 21:33:06.204   160   160 I lowmemorykiller: lmkd data connection established
+12-25 21:33:06.241   160   160 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-25 21:33:06.241   160   160 I lowmemorykiller: Properties reinitilized
+12-25 21:33:06.242  4133  4133 I lowmemorykiller: lmkd updated properties successfully
+12-25 21:33:06.243   160   160 I lowmemorykiller: lmkd data connection dropped
+12-25 21:33:06.243   160   160 I lowmemorykiller: closing lmkd data connection
+12-25 21:33:07.957  3736  3758 I System.out: PictureTest: Downloading 70 of 788 MB. This happens once.
+12-25 21:33:10.958  3736  3758 I System.out: PictureTest: Downloading 76 of 788 MB. This happens once.
+12-25 21:33:13.962  3736  3758 I System.out: PictureTest: Downloading 81 of 788 MB. This happens once.
+12-25 21:33:16.965  3736  3758 I System.out: PictureTest: Downloading 87 of 788 MB. This happens once.
+12-25 21:33:19.970  3736  3758 I System.out: PictureTest: Downloading 95 of 788 MB. This happens once.
+12-25 21:33:22.980  3736  3758 I System.out: PictureTest: Downloading 105 of 788 MB. This happens once.
+12-25 21:33:25.981  3736  3758 I System.out: PictureTest: Downloading 113 of 788 MB. This happens once.
+12-25 21:33:28.982  3736  3758 I System.out: PictureTest: Downloading 121 of 788 MB. This happens once.
+12-25 21:33:31.983  3736  3758 I System.out: PictureTest: Downloading 123 of 788 MB. This happens once.
+12-25 21:33:34.985  3736  3758 I System.out: PictureTest: Downloading 135 of 788 MB. This happens once.
+12-25 21:33:37.986  3736  3758 I System.out: PictureTest: Downloading 155 of 788 MB. This happens once.
+12-25 21:33:40.990  3736  3758 I System.out: PictureTest: Downloading 179 of 788 MB. This happens once.
+12-25 21:33:43.992  3736  3758 I System.out: PictureTest: Downloading 201 of 788 MB. This happens once.
+12-25 21:33:46.994  3736  3758 I System.out: PictureTest: Downloading 225 of 788 MB. This happens once.
+12-25 21:33:50.006  3736  3758 I System.out: PictureTest: Downloading 247 of 788 MB. This happens once.
+12-25 21:33:53.007  3736  3758 I System.out: PictureTest: Downloading 271 of 788 MB. This happens once.
+12-25 21:33:56.009  3736  3758 I System.out: PictureTest: Downloading 295 of 788 MB. This happens once.
+12-25 21:33:59.012  3736  3758 I System.out: PictureTest: Downloading 317 of 788 MB. This happens once.
+12-25 21:34:02.015  3736  3758 I System.out: PictureTest: Downloading 341 of 788 MB. This happens once.
+12-25 21:34:05.017  3736  3758 I System.out: PictureTest: Downloading 363 of 788 MB. This happens once.
+12-25 21:34:08.019  3736  3758 I System.out: PictureTest: Downloading 386 of 788 MB. This happens once.
+12-25 21:34:11.022  3736  3758 I System.out: PictureTest: Downloading 408 of 788 MB. This happens once.
+12-25 21:34:14.027  3736  3758 I System.out: PictureTest: Downloading 430 of 788 MB. This happens once.
+12-25 21:34:17.029  3736  3758 I System.out: PictureTest: Downloading 452 of 788 MB. This happens once.
+12-25 21:34:20.033  3736  3758 I System.out: PictureTest: Downloading 476 of 788 MB. This happens once.
+12-25 21:34:23.035  3736  3758 I System.out: PictureTest: Downloading 498 of 788 MB. This happens once.
+12-25 21:34:26.037  3736  3758 I System.out: PictureTest: Downloading 520 of 788 MB. This happens once.
+12-25 21:34:29.042  3736  3758 I System.out: PictureTest: Downloading 542 of 788 MB. This happens once.
+12-25 21:34:32.048  3736  3758 I System.out: PictureTest: Downloading 564 of 788 MB. This happens once.
+12-25 21:34:35.049  3736  3758 I System.out: PictureTest: Downloading 586 of 788 MB. This happens once.
+12-25 21:34:38.051  3736  3758 I System.out: PictureTest: Downloading 610 of 788 MB. This happens once.
+12-25 21:34:41.052  3736  3758 I System.out: PictureTest: Downloading 632 of 788 MB. This happens once.
+12-25 21:34:44.054  3736  3758 I System.out: PictureTest: Downloading 654 of 788 MB. This happens once.
+12-25 21:34:47.056  3736  3758 I System.out: PictureTest: Downloading 679 of 788 MB. This happens once.
+12-25 21:34:50.058  3736  3758 I System.out: PictureTest: Downloading 701 of 788 MB. This happens once.
+12-25 21:34:53.060  3736  3758 I System.out: PictureTest: Downloading 725 of 788 MB. This happens once.
+12-25 21:34:56.064  3736  3758 I System.out: PictureTest: Downloading 747 of 788 MB. This happens once.
+12-25 21:34:59.065  3736  3758 I System.out: PictureTest: Downloading 769 of 788 MB. This happens once.
+12-25 21:35:02.067  3736  3758 I System.out: PictureTest: Downloading 787 of 788 MB. This happens once.
+12-25 21:35:03.643  3736  3893 D nativeloader: Load /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime4j_jni.so using ns clns-7 from class loader (caller=/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/base.apk): ok
+12-25 21:35:03.704  3736  3893 W Painter : AI chip can't take 768_encoder.onnx whole
+12-25 21:35:03.704  3736  3893 W Painter : ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.704  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.704  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.prepare(Painter.kt:119)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:71)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.704  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.704  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.704  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.704  3736  3893 W Painter : 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.711  3736  3893 E PictureTest: 768 pixels, 2 steps failed
+12-25 21:35:03.711  3736  3893 E PictureTest: ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.prepare(Painter.kt:124)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:71)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.711  3736  3893 E PictureTest: 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.735  3736  3893 W Painter : AI chip can't take 1024_encoder.onnx whole
+12-25 21:35:03.735  3736  3893 W Painter : ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.735  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.735  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.prepare(Painter.kt:119)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:71)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.735  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.735  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.735  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.735  3736  3893 W Painter : 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.737  3736  3893 E PictureTest: 1024 pixels, 2 steps failed
+12-25 21:35:03.737  3736  3893 E PictureTest: ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.prepare(Painter.kt:124)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:71)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.737  3736  3893 E PictureTest: 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.760  3736  3893 W Painter : AI chip can't take 768_encoder.onnx whole
+12-25 21:35:03.760  3736  3893 W Painter : ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.760  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.760  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.prepare(Painter.kt:119)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:71)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.760  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.760  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.760  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.760  3736  3893 W Painter : 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.761  3736  3893 E PictureTest: 768 pixels, 2 steps, prepared longer failed
+12-25 21:35:03.761  3736  3893 E PictureTest: ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.prepare(Painter.kt:124)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:71)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.761  3736  3893 E PictureTest: 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.793  3736  3893 W Painter : graphics chip can't take 768_encoder.onnx whole
+12-25 21:35:03.793  3736  3893 W Painter : ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.793  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.793  3736  3893 W Painter : 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.session$default(Painter.kt:158)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.open(Painter.kt:143)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:76)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.793  3736  3893 W Painter : 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.793  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.793  3736  3893 W Painter : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.793  3736  3893 W Painter : 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:03.794  3736  3893 E PictureTest: Graphics chip, 768 pixels, 2 steps failed
+12-25 21:35:03.794  3736  3893 E PictureTest: ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(Native Method)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at ai.onnxruntime.OrtEnvironment.registerExecutionProviderLibrary(OrtEnvironment.java:459)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.qualcomm(Painter.kt:198)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.session(Painter.kt:174)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.session$default(Painter.kt:158)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.open(Painter.kt:147)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.Painter.<init>(Painter.kt:76)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.draw(MainActivity.kt:203)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity.test$lambda$0(MainActivity.kt:179)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at io.github.jazztong.picturetest.MainActivity$$ExternalSyntheticLambda10.run(D8$$SyntheticClass:0)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-25 21:35:03.794  3736  3893 E PictureTest: 	at java.lang.Thread.run(Thread.java:1012)
+12-25 21:35:05.068  3736  3758 I System.out: PictureTest: Processor, 768 pixels, 2 steps
+12-25 21:35:05.068  3736  3758 I System.out: 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:05.068  3736  3758 I System.out: 1024 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:05.068  3736  3758 I System.out: 768 pixels, 2 steps, prepared longer did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:05.068  3736  3758 I System.out: Graphics chip, 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:08.070  3736  3758 I System.out: PictureTest: Processor, 768 pixels, 2 steps
+12-25 21:35:08.070  3736  3758 I System.out: 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:08.070  3736  3758 I System.out: 1024 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:08.070  3736  3758 I System.out: 768 pixels, 2 steps, prepared longer did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:08.070  3736  3758 I System.out: Graphics chip, 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:11.073  3736  3758 I System.out: PictureTest: Processor, 768 pixels, 2 steps
+12-25 21:35:11.074  3736  3758 I System.out: 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:11.074  3736  3758 I System.out: 1024 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:11.074  3736  3758 I System.out: 768 pixels, 2 steps, prepared longer did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:11.074  3736  3758 I System.out: Graphics chip, 768 pixels, 2 steps did not work: Error code - ORT_FAIL - message: Failed to load library /data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so with error: dlopen failed: library "/data/app/~~iourwivQN7NDL1IEepviTQ==/io.github.jazztong.picturetest-hdDd2gNW1XojgSgqRIEm9w==/lib/x86_64/libonnxruntime_providers_qnn.so" not found
+12-25 21:35:12.074  3736  3758 I TestRunner: finished: startsToDraw(io.github.jazztong.picturetest.PictureTest)
