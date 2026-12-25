@@ -27,7 +27,7 @@ internal const val HEAD = 0.64f
 @Composable
 fun TargetFigure(advice: Advice, modifier: Modifier = Modifier) {
     val target = advice.target ?: return
-    val pose = advice.pose ?: return
+    val pose = advice.pose?.takeIf { advice.overlaid } ?: return
     // Fainter once someone is there, so their face stays clear. Faded as a whole, so overlapping limbs do not show through each other.
     Canvas(modifier.graphicsLayer(alpha = if (advice.subject == null) 0.6f else 0.45f)) {
         val torso = target.height / Coach.spanInTorsos(advice.shot) * size.height
@@ -42,7 +42,10 @@ fun TargetFigure(advice: Advice, modifier: Modifier = Modifier) {
 fun PoseFigure(pose: PoseMatch, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val torso = size.height / 3.6f
-        figure(pose, Offset(center.x, torso * (HEAD + 0.05f)), torso)
+        // Legs that reach to one side would leave the picture.
+        val across = listOf(pose.pose.left, pose.pose.right)
+            .flatMap { listOfNotNull(it.shoulder, it.elbow, it.wrist, it.hip, it.knee, it.ankle) }.map { it.x }
+        figure(pose, Offset(center.x - (across.min() + across.max()) / 2 * torso, torso * (HEAD + 0.05f)), torso)
     }
 }
 

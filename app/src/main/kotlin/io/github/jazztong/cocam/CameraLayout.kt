@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Check
+import io.github.jazztong.cocam.coach.Move
 import io.github.jazztong.cocam.coach.Shot
 
 val Good = Color(0xFF5BE38B)
@@ -224,7 +225,9 @@ private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier, c
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 32.dp else 48.dp), advice?.shot)
+            val pose = advice?.pose?.takeIf { advice.instruction.move == Move.POSE }
+            if (pose != null) PoseFigure(pose, if (compact) Modifier.size(30.dp, 46.dp) else Modifier.size(38.dp, 60.dp))
+            else MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 32.dp else 48.dp), advice?.shot)
             ShotScore(advice)
         }
         Column(Modifier.weight(1f)) {

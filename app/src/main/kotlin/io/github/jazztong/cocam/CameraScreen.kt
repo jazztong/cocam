@@ -28,6 +28,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.jazztong.cocam.cloud.wishFor
+import io.github.jazztong.cocam.coach.KeptPicture
 import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import kotlinx.coroutines.Dispatchers
@@ -123,8 +124,9 @@ fun CameraScreen() {
     val timing = remember { SampleTiming() }
     var thumbShown by rememberSaveable { mutableStateOf(true) }
     var thumb by remember { mutableStateOf<Sample?>(null) }
-    // What ChatGPT made stays until it is hidden or asked for again, because it takes a while and costs usage.
+    // What ChatGPT made stays while the camera is in the same place, because it takes a while and costs usage.
     var made by remember { mutableStateOf<Sample?>(null) }
+    var kept by remember { mutableStateOf<KeptPicture?>(null) }
     LaunchedEffect(thumbShown, sample == null) {
         if (!thumbShown) {
             thumb = null
@@ -134,9 +136,13 @@ fun CameraScreen() {
         }
         while (thumbShown && sample == null) {
             delay(400)
-            if (made != null) continue
             val now = session.advice ?: continue
             val picture = previewView.bitmap ?: continue
+            if (made != null) {
+                if (kept?.outdated(lookOf(picture), SystemClock.elapsedRealtime()) != true) continue
+                made = null
+                timing.forget()
+            }
             if (timing.due(now, lookOf(picture), SystemClock.elapsedRealtime())) {
                 thumb = withContext(Dispatchers.Default) { samplePhoto(picture, now) }?.let { Sample(it, now) }
                 if (thumb == null) timing.forget()
@@ -183,7 +189,10 @@ fun CameraScreen() {
                         delay(PLAN_MS)
                         val now = session.advice ?: return@launch
                         made = null
-                        chatGpt.pictures.draw(previewView.bitmap, wishFor(now)) {
+                        val picture = previewView.bitmap
+                        val asked = SystemClock.elapsedRealtime()
+                        chatGpt.pictures.draw(picture, wishFor(now)) {
+                            kept = picture?.let { from -> KeptPicture(lookOf(from), asked) }
                             made = Sample(it, now, byChatGpt = true)
                             thumbShown = true
                         }
@@ -209,7 +218,7 @@ const val PLAN_MS = 1500L
 private fun suggestedZoom(shot: Shot) = when (shot) {
     Shot.CLOSE_UP -> 3f
     Shot.SCENIC, Shot.FULL_BODY, Shot.HALF_BODY -> 2f
-    Shot.AUTO, Shot.VIEW, Shot.UPPER_BODY, Shot.GROUP -> 1f
+    Shot.AUTO, Shot.VIEW, Shot.SEATED, Shot.UPPER_BODY, Shot.GROUP -> 1f
 }
 
 /** A display listener, because turning a phone upside down changes nothing else. */

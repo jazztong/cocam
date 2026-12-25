@@ -18,6 +18,8 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
  * @param ankle the lower ankle, null when the feet are not reliably visible
  * @param left the limbs on the left of the screen
  * @param faceHeight null when no face belongs to this body
+ * @param knees between the knees, even when they are half hidden and not sure enough for [left] and [right]
+ * @param feet between the ankles, in the same way
  * @param whole clearly a person from head to feet, even when the face is turned away
  */
 data class Body(
@@ -29,6 +31,8 @@ data class Body(
     val left: Side? = null,
     val right: Side? = null,
     val faceHeight: Float? = null,
+    val knees: Pt? = null,
+    val feet: Pt? = null,
     val whole: Boolean = false,
 )
 
@@ -70,9 +74,9 @@ data class Frame(
 
 /**
  * SCENIC is a full body, small enough to show the place as well. UPPER_BODY is for someone who sits, or whose legs are
- * out of sight, with the place around them. VIEW is the place alone.
+ * out of sight, with the place around them. SEATED is all of someone who sits, down to the feet. VIEW is the place alone.
  */
-enum class Shot { AUTO, VIEW, SCENIC, FULL_BODY, UPPER_BODY, HALF_BODY, CLOSE_UP, GROUP }
+enum class Shot { AUTO, VIEW, SCENIC, FULL_BODY, SEATED, UPPER_BODY, HALF_BODY, CLOSE_UP, GROUP }
 
 enum class Placement { CENTER, THIRDS }
 
@@ -97,6 +101,8 @@ enum class Move {
     BEND_ELBOW,
     MOVE_LEG,
     WAIT_FOR_EYES,
+    /** Ask them for the posture, or a group for closer heads. Nobody checks it, so it gives way to SHOOT. */
+    POSE,
     SHOOT,
 }
 
@@ -130,6 +136,12 @@ data class Advice(
     val withPerson: Advice? = null,
     /** The person is busy with something else than the camera, which is best left as it is. */
     val candid: Boolean = false,
+    /** How they hold themselves, null when that is not clear. */
+    val stance: Stance? = null,
+    /** Someone who sits and looks away or down, such as at a phone, and would look better sitting up. */
+    val slumped: Boolean = false,
+    /** Some heads of a group are far above the others, as with a child beside an adult. */
+    val headsApart: Boolean = false,
     /** How good the picture would be now, from 1 to 10; null while there is nothing to judge. */
     val score: Int? = null,
     /** The sun is low, so the sky counts most. */
@@ -148,6 +160,9 @@ data class Advice(
             shot == Shot.UPPER_BODY || shot == Shot.HALF_BODY || shot == Shot.CLOSE_UP -> CameraMode.PORTRAIT
             else -> CameraMode.PHOTO
         }
+
+    /** The figure of the pose can lie over the person. Someone who sits is shown the pose beside the picture instead. */
+    val overlaid get() = pose != null && posture?.upright != false && stance?.seated != true
 
     val ready get() = instruction.move == Move.SHOOT
 

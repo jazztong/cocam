@@ -38,6 +38,17 @@
     <string name="aim_up">Tilt up a little</string>
     <string name="aim_down">Tilt down a little</string>
     <string name="wait_for_eyes">Wait, eyes are closed</string>
+    <string name="ask_sit_forward">Ask them to sit on the front edge, back straight</string>
+    <string name="ask_elbows">Ask them to lean in, arms on their knees</string>
+    <string name="ask_legs_crossed">Ask them to cross their legs, turned a little aside</string>
+    <string name="ask_knee_up">Ask them to put one knee up and rest an arm on it</string>
+    <string name="ask_legs_side">Ask them to fold their legs to one side</string>
+    <string name="ask_shoulder">Ask them to rest one shoulder on the wall</string>
+    <string name="ask_foot">Ask them to lean back, one foot on the wall</string>
+    <string name="ask_chin">Ask them to rest their chin lightly on a hand</string>
+    <string name="ask_together">Ask them to hold their hands together in front</string>
+    <string name="ask_sit_up">Ask them to sit up and look towards the light</string>
+    <string name="ask_heads">Ask the taller one to go down, heads side by side</string>
     <string name="shoot">Perfect. Take the photo!</string>
 
     <string name="why_zoom">Too close, it stretches faces</string>
@@ -53,10 +64,13 @@
     <string name="tip_pet">Go down to its eyes</string>
     <string name="tip_sun">Tap the sun: richer color</string>
     <string name="why_height_full">Waist height keeps their legs long</string>
+    <string name="why_height_seated">As high as their chest, not looking down on them</string>
+    <string name="why_height_child">Go down to the smaller one</string>
     <string name="why_height_half">Hold it level with their chest</string>
     <string name="why_height_close">Hold it level with their eyes</string>
     <string name="why_height_group">Hold it level with their chests</string>
 
+    <string name="pose_show">Then take the photo</string>
     <string name="pose_candid">Let them carry on, natural looks best</string>
     <string name="pose_close">Ask them to bring their chin forward and down</string>
     <string name="pose_group">Ask them to close the gaps and lean in</string>
@@ -72,6 +86,8 @@
     <string name="plan_pet">Pet</string>
     <string name="plan_scenic">Person with the view</string>
     <string name="plan_full">Full body</string>
+    <string name="plan_seated">Sitting, whole body</string>
+    <string name="plan_seated_upper">Sitting, upper body</string>
     <string name="plan_upper">Upper body</string>
     <string name="plan_candid">Natural moment</string>
     <string name="plan_half">Half body</string>
@@ -85,9 +101,18 @@
     <string name="posture_ankles">Ankles crossed</string>
     <string name="posture_together">Hands together</string>
     <string name="posture_chin">Hand near the chin</string>
+    <string name="posture_sit_forward">On the front edge</string>
+    <string name="posture_elbows">Arms on knees</string>
+    <string name="posture_legs_crossed">Legs crossed</string>
+    <string name="posture_knee_up">One knee up</string>
+    <string name="posture_legs_side">Legs to one side</string>
+    <string name="posture_shoulder">Shoulder on the wall</string>
+    <string name="posture_foot">One foot on the wall</string>
     <string name="next_pose">Next pose</string>
 
     <string name="tip_backlit">Light is behind them. Swap sides or turn them around.</string>
+    <string name="tip_backlit_seated">Light is behind them. Ask them to turn towards the window.</string>
+    <string name="also">Also: %1$s</string>
     <string name="tip_dark">Too dark. Move them towards a light.</string>
 
     <string name="check_distance">Distance</string>

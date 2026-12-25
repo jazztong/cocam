@@ -35,7 +35,27 @@ fun Resources.instruction(advice: Advice): String {
         Move.AIM_UP -> getString(R.string.aim_up)
         Move.AIM_DOWN -> getString(R.string.aim_down)
         Move.WAIT_FOR_EYES -> getString(R.string.wait_for_eyes)
+        Move.POSE -> getString(askFor(advice) ?: R.string.shoot)
         Move.SHOOT -> getString(R.string.shoot)
+    }
+}
+
+/** What to say to them, null when they are fine as they are. */
+private fun askFor(advice: Advice): Int? = when {
+    advice.headsApart -> R.string.ask_heads
+    advice.slumped -> R.string.ask_sit_up
+    advice.stance?.seated != true && advice.posture?.upright != false -> null
+    else -> when (advice.posture) {
+        Posture.SIT_FORWARD -> R.string.ask_sit_forward
+        Posture.ELBOWS_ON_KNEES -> R.string.ask_elbows
+        Posture.LEGS_CROSSED -> R.string.ask_legs_crossed
+        Posture.ONE_KNEE_UP -> R.string.ask_knee_up
+        Posture.LEGS_TO_THE_SIDE -> R.string.ask_legs_side
+        Posture.SHOULDER_ON_THE_WALL -> R.string.ask_shoulder
+        Posture.ONE_FOOT_ON_THE_WALL -> R.string.ask_foot
+        Posture.HAND_TO_CHIN -> R.string.ask_chin
+        Posture.HANDS_TOGETHER -> R.string.ask_together
+        else -> null
     }
 }
 
@@ -58,7 +78,8 @@ fun Resources.planText(advice: Advice): String = listOfNotNull(
         }
         Shot.SCENIC -> R.string.plan_scenic
         Shot.FULL_BODY -> R.string.plan_full
-        Shot.UPPER_BODY -> R.string.plan_upper
+        Shot.SEATED -> R.string.plan_seated
+        Shot.UPPER_BODY -> if (advice.stance?.seated == true) R.string.plan_seated_upper else R.string.plan_upper
         Shot.HALF_BODY -> R.string.plan_half
         Shot.CLOSE_UP -> R.string.plan_close
         Shot.GROUP -> R.string.plan_group
@@ -77,6 +98,13 @@ val Posture.label
         Posture.ANKLES_CROSSED -> R.string.posture_ankles
         Posture.HAND_TO_CHIN -> R.string.posture_chin
         Posture.HANDS_TOGETHER -> R.string.posture_together
+        Posture.SIT_FORWARD -> R.string.posture_sit_forward
+        Posture.ELBOWS_ON_KNEES -> R.string.posture_elbows
+        Posture.LEGS_CROSSED -> R.string.posture_legs_crossed
+        Posture.ONE_KNEE_UP -> R.string.posture_knee_up
+        Posture.LEGS_TO_THE_SIDE -> R.string.posture_legs_side
+        Posture.SHOULDER_ON_THE_WALL -> R.string.posture_shoulder
+        Posture.ONE_FOOT_ON_THE_WALL -> R.string.posture_foot
     }
 
 /** As the phone's own camera writes it. */
@@ -88,13 +116,16 @@ fun Resources.modeName(mode: CameraMode) = getString(
     },
 )
 
-/** A second, quieter line: bad light first, then the reason for the move, a pose to suggest or ChatGPT's tip. */
+/** A second, quieter line: the reason for the move, or else bad light, a pose to suggest or ChatGPT's tip. */
 fun Resources.detail(advice: Advice): String? {
-    when (advice.lightTip) {
-        LightTip.BACKLIT -> return getString(R.string.tip_backlit)
-        LightTip.TOO_DARK -> return getString(R.string.tip_dark)
-        null -> Unit
+    reasonFor(advice)?.let { return getString(it) }
+    val light = when (advice.lightTip) {
+        LightTip.BACKLIT -> if (advice.stance?.seated == true) R.string.tip_backlit_seated else R.string.tip_backlit
+        LightTip.TOO_DARK -> R.string.tip_dark
+        null -> null
     }
+    // It is something else to do, not the reason for the line above it.
+    if (light != null) return if (advice.ready) getString(light) else getString(R.string.also, getString(light))
     if (advice.shot == Shot.VIEW) {
         val id = when (advice.instruction.move) {
             Move.AIM_UP, Move.AIM_DOWN -> when {
@@ -117,23 +148,31 @@ fun Resources.detail(advice: Advice): String? {
         }
         return getString(id)
     }
-    val id = when (advice.instruction.move) {
-        Move.ZOOM_IN -> R.string.why_zoom
-        Move.RAISE_PHONE, Move.LOWER_PHONE -> when (advice.shot) {
-            Shot.SCENIC, Shot.FULL_BODY -> R.string.why_height_full
-            Shot.UPPER_BODY, Shot.HALF_BODY -> R.string.why_height_half
-            Shot.CLOSE_UP -> R.string.why_height_close
-            Shot.GROUP -> R.string.why_height_group
-            Shot.AUTO, Shot.VIEW -> return null
-        }
-        Move.SHOOT -> if (advice.candid) R.string.pose_candid else when (advice.shot) {
-            Shot.CLOSE_UP -> R.string.pose_close
-            Shot.GROUP -> R.string.pose_group
-            else -> return advice.tip
-        }
-        else -> return advice.tip
+    advice.tip?.let { return it }
+    val id = when {
+        advice.instruction.move == Move.POSE -> R.string.pose_show
+        askFor(advice) != null -> askFor(advice)
+        !advice.ready -> null
+        advice.candid -> R.string.pose_candid
+        advice.shot == Shot.CLOSE_UP -> R.string.pose_close
+        advice.shot == Shot.GROUP -> R.string.pose_group
+        else -> null
     }
-    return getString(id)
+    return id?.let(::getString)
+}
+
+/** Why the photographer should do this, for the moves that need one. */
+private fun reasonFor(advice: Advice): Int? = if (advice.shot == Shot.VIEW) null else when (advice.instruction.move) {
+    Move.ZOOM_IN -> R.string.why_zoom
+    Move.RAISE_PHONE, Move.LOWER_PHONE -> when (advice.shot) {
+        Shot.SCENIC, Shot.FULL_BODY -> R.string.why_height_full
+        Shot.SEATED -> R.string.why_height_seated
+        Shot.UPPER_BODY, Shot.HALF_BODY -> R.string.why_height_half
+        Shot.CLOSE_UP -> R.string.why_height_close
+        Shot.GROUP -> if (advice.headsApart) R.string.why_height_child else R.string.why_height_group
+        Shot.AUTO, Shot.VIEW -> null
+    }
+    else -> null
 }
 
 val Check.label
@@ -146,14 +185,14 @@ val Check.label
         Check.POSE -> R.string.check_pose
     }
 
-/** Two are left out: only the app itself chooses them, from the scene and how the person sits. */
-val SHOT_CHOICES = Shot.entries - Shot.SCENIC - Shot.UPPER_BODY
+/** Three are left out: only the app itself chooses them, from the scene and how the person sits. */
+val SHOT_CHOICES = Shot.entries - Shot.SCENIC - Shot.SEATED - Shot.UPPER_BODY
 
 val Shot.label
     get() = when (this) {
         Shot.AUTO -> R.string.shot_auto
         Shot.VIEW -> R.string.shot_view
-        Shot.FULL_BODY, Shot.SCENIC -> R.string.shot_full
+        Shot.FULL_BODY, Shot.SEATED, Shot.SCENIC -> R.string.shot_full
         Shot.HALF_BODY, Shot.UPPER_BODY -> R.string.shot_half
         Shot.CLOSE_UP -> R.string.shot_close
         Shot.GROUP -> R.string.shot_group

@@ -44,7 +44,7 @@ import kotlin.math.min
 @Composable
 fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier, figure: Boolean = false) {
     if (figure && advice != null) TargetFigure(advice, modifier)
-    val boxed = advice?.framing != null && (!figure || advice.view != null || advice.pose == null && advice.shot != Shot.GROUP)
+    val boxed = advice?.framing != null && (!figure || advice.view != null || !advice.overlaid && advice.shot != Shot.GROUP)
     val box = eased(advice?.box.takeIf { boxed })
     val around = eased(advice?.subject.takeIf { !boxed })
     val roll by animateFloatAsState(rollDeg, label = "roll")
@@ -57,7 +57,7 @@ fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier,
             val color = if (advice.ready) Good else Color.White
             when {
                 advice.shot == Shot.GROUP -> dashed(groupPath(target.on(size)), color)
-                figure && advice.pose != null -> Unit
+                figure && advice.overlaid -> Unit
                 else -> dashed(silhouette(target, Coach.spanInTorsos(advice.shot), size), color)
             }
             around?.value?.let { corners(it.on(size), if (advice.ready) Good else Adjust) }
@@ -260,7 +260,7 @@ fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier, shot: Sho
                 drawLine(color, Offset(s * 0.42f, s * 0.3f), Offset(s * 0.42f, s * 0.54f), line * 0.8f, StrokeCap.Round)
             }
             Move.FIND_PERSON, Move.STAND_HERE, Move.RAISE_ARM, Move.LOWER_ARM, Move.BEND_ELBOW, Move.MOVE_LEG,
-            Move.WAIT_FOR_EYES, null -> {
+            Move.WAIT_FOR_EYES, Move.POSE, null -> {
                 drawCircle(color, s * 0.17f, Offset(s * 0.5f, s * 0.28f), style = stroke)
                 drawArc(color, 180f, 180f, false, Offset(s * 0.15f, s * 0.58f), Size(s * 0.7f, s * 0.7f), style = stroke)
             }

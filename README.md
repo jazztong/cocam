@@ -42,7 +42,9 @@ These are common portrait conventions written as rules in `Director.kt` and `Pos
 
 With nobody in view, it frames the place itself: level, with the horizon on a third of the picture. In a room the phone stays upright so that the walls do not lean, and food, flowers and pets go in the middle from a step back. When it is dark, it asks for night mode. ChatGPT can also pick the main sight, and the box then stays on it as you turn. When someone walks in, it coaches the portrait. To see where they should stand before that, choose a shot under "More".
 
-Someone who sits, or whose legs are out of sight, is framed from head to waist with the place around them. When they look away from the camera, busy with something, they are left as they are, with more space on the side they look to.
+Someone who sits, crouches or sits on the ground is recognised by their legs. They are framed down to the feet, or from head to waist when a table hides them, taken from the height of their chest. The pose is one that they can take right there, such as "Ask them to sit on the front edge, back straight" or "Ask them to put one knee up and rest an arm on it", and it is shown beside the instruction, not drawn over them. Someone who leans is left leaning, with poses for that under "Next pose". When a child stands beside an adult, the app asks the adult to go down and the photographer too.
+
+Someone who looks away from the camera, busy with something, is left as they are, with more space on the side they look to. When they sit, they are asked to sit up and look towards the light.
 
 Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
 

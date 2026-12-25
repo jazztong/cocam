@@ -2,6 +2,7 @@ package io.github.jazztong.cocam.cloud
 
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Shot
+import io.github.jazztong.cocam.coach.Stance
 
 /** What the picture of the best shot should show, in words for ChatGPT. */
 fun wishFor(plan: Advice): String {
@@ -14,6 +15,7 @@ fun wishFor(plan: Advice): String {
         } + if (advice.sunset) " Zoomed in to 2x, with the sun on the left or right third and its light on the water." else ""
         Shot.SCENIC -> "One whole person, small in the picture, with the view around them."
         Shot.FULL_BODY -> "One person from head to feet, with a little room above and below."
+        Shot.SEATED -> "One person who sits, whole from head to feet, taken from the height of their chest."
         Shot.UPPER_BODY -> "One person from head to waist, with the place around them."
         Shot.HALF_BODY -> "One person from head to hips."
         Shot.CLOSE_UP -> "One person, head and shoulders, with a soft background."
@@ -31,13 +33,21 @@ fun wishFor(plan: Advice): String {
         "They are $side of the picture."
     }
     val pose = when {
+        advice.slumped -> "They sit up straight and look towards the light, not at the camera."
         advice.candid -> "They stay busy with what they are doing and do not look at the camera."
         else -> advice.posture?.let { "Their pose: ${it.name.lowercase().replace('_', ' ')}, relaxed and natural." }
     }
+    val stance = when (advice.stance) {
+        Stance.SITTING -> "They stay seated where they are, on the same seat."
+        Stance.LOW -> "They stay low, crouching or sitting on the ground as they are."
+        Stance.LEANING -> "They stay leaning on what they lean on now."
+        Stance.STANDING, null -> null
+    }
+    val heads = if (advice.headsApart) "The taller ones crouch or bend down, so that all heads are close together." else null
     return listOfNotNull(
         "This is what my phone camera sees now. Make the photo that a professional would take here with the same phone.",
         "Keep the same place, weather and time of day, and the same format, upright or sideways.",
-        "Framing: $framing", people, place, pose, advice.tip?.let { "Also: $it" },
+        "Framing: $framing", people, place, stance, pose, heads, advice.tip?.let { "Also: $it" },
         "It must look like a real photo that I can take from about here. " +
             "Leave out all lines, buttons, words and frames that an app has drawn over the picture.",
     ).joinToString("\n")

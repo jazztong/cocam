@@ -133,9 +133,16 @@ fetch group_couple_close "$poses/mhp/10112.jpg"
 fetch group_three_walking "$poses/ochuman/000817.jpg"
 fetch person_by_a_truck "$poses/mpii/004645041.jpg"
 fetch person_from_the_side "$poses/mpii/051423444.jpg"
+fetch person_leaning_on_a_truck "$poses/mpii/060754485.jpg"
 fetch group_two_on_chairs "$poses/mpii/052475643.jpg"
 fetch other_wheelchairs "$poses/mpii/005808361.jpg"
 fetch group_with_a_cake "$poses/crowdpose/106848.jpg"
 fetch other_board_game "$poses/aic/fa436c914fe4a8ec1ec5474af4d3820b84d17561.jpg"
 fetch other_women_by_a_window "$poses/aic/054d9ce9201beffc76e5ff2169d2af2f027002ca.jpg"
 fetch other_hidden_face "$poses/deepfasion2/000264.jpg"
+
+# On the ground, which nobody does in the others.
+low=nicrandy/Chakra_yoga/2dd2196f62fef98f6d2d0a9d465fa08c12d28753/example_poses
+fetch person_on_a_block "$low/1.jpg"
+fetch person_soles_together "$low/3.jpg"
+fetch person_legs_folded "$low/57.jpg"

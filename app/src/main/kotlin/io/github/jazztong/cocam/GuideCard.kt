@@ -168,7 +168,7 @@ fun GuideCard(
 }
 
 /** Where the pose to copy says more than an arrow. */
-private val POSING = setOf(Move.STAND_HERE, Move.RAISE_ARM, Move.LOWER_ARM, Move.BEND_ELBOW, Move.MOVE_LEG)
+private val POSING = setOf(Move.STAND_HERE, Move.RAISE_ARM, Move.LOWER_ARM, Move.BEND_ELBOW, Move.MOVE_LEG, Move.POSE)
 
 /** Everything that is not needed for every photo, in words. */
 @Composable

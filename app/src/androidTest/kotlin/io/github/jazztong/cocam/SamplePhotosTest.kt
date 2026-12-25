@@ -16,6 +16,7 @@ import io.github.jazztong.cocam.coach.Brightness
 import io.github.jazztong.cocam.coach.CameraMode
 import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
+import io.github.jazztong.cocam.coach.Stance
 import io.github.jazztong.cocam.coach.Sunset
 import io.github.jazztong.cocam.coach.Thing
 import io.github.jazztong.cocam.coach.Tilt
@@ -98,6 +99,9 @@ class SamplePhotosTest {
             "$name sunset=${advice.sunset}".takeIf { advice.shot == Shot.VIEW && advice.sunset != ("sunset" in name) },
             if ("night" in name) wrongly("mode", advice.mode, CameraMode.NIGHT) else null,
             scenes[name.removeSuffix(".jpg")]?.let { wrongly("scene", advice.scene, it) },
+            stances[name.removeSuffix(".jpg")]?.takeIf { advice.shot != Shot.GROUP }?.let { wrongly("stance", advice.stance, it) },
+            "$name is posed for another stance: ${advice.posture}".takeIf { advice.stance?.let { it !in (advice.posture?.stances ?: setOf(it)) } == true },
+            "$name cuts through the legs".takeIf { advice.stance?.seated == true && advice.shot in listOf(Shot.HALF_BODY, Shot.FULL_BODY, Shot.SCENIC) },
             if (name.startsWith("empty")) wrongly("thing", advice.thing, things[name.removeSuffix(".jpg")]) else null,
             "$name poses someone who looks away".takeIf { name.startsWith("back") && (advice.subject == null || !advice.candid) },
             "$name has no preview".takeIf { samplePhoto(photo, advice) == null },
@@ -108,7 +112,8 @@ class SamplePhotosTest {
         "$name ${advice.scene} ${advice.shot} ${advice.mode} ${advice.instruction.move} " +
             "light=${advice.lightTip} thing=${advice.thing} candid=${advice.candid} sunset=${advice.sunset} zoom=${advice.zoom} " +
             "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
-            "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture}"
+            "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture} " +
+            "stance=${advice.stance} slumped=${advice.slumped} apart=${advice.headsApart}"
 
     private fun save(name: String, lines: List<String>) {
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
@@ -175,6 +180,11 @@ class SamplePhotosTest {
             "empty_bedroom" to Scene.INDOOR, "empty_kitchen" to Scene.INDOOR, "empty_corridor" to Scene.INDOOR,
             "empty_lobby" to Scene.INDOOR, "empty_dark_classroom" to Scene.INDOOR,
             "empty_cake" to Scene.MEAL, "empty_melon" to Scene.MEAL,
+        )
+        val stances = mapOf(
+            "person_child_on_a_bike" to Stance.SITTING, "other_wheelchairs" to Stance.SITTING,
+            "person_on_a_block" to Stance.LOW, "person_soles_together" to Stance.LOW, "person_legs_folded" to Stance.LOW,
+            "person_leaning_on_a_truck" to Stance.LEANING,
         )
         val things = mapOf(
             "empty_cake" to Thing.FOOD, "empty_melon" to Thing.FOOD, "empty_two_fruits" to Thing.FOOD,

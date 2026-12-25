@@ -317,7 +317,7 @@ class ScreenTest {
                 it.setContent {
                     FlowRow(Modifier.fillMaxSize().background(Color(0xFF6D8FA8)).padding(top = 60.dp)) {
                         for (posture in Posture.entries) {
-                            PoseFigure(PoseMatch(posture.pose, emptyMap()), Modifier.size(130.dp, 240.dp))
+                            PoseFigure(PoseMatch(posture.pose, emptyMap()), Modifier.size(100.dp, 170.dp))
                         }
                     }
                 }

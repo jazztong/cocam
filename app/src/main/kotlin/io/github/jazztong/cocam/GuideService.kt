@@ -42,6 +42,7 @@ import io.github.jazztong.cocam.cloud.wishFor
 import io.github.jazztong.cocam.coach.Operator
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Panel
+import io.github.jazztong.cocam.coach.KeptPicture
 import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import java.util.Locale
@@ -388,6 +389,14 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             dropThumb()
             timing.forget()
         }
+        if (made != null && reader.clear && !ChatGpt.get(this).pictures.drawing) {
+            val look = reader.look()
+            if (look != null && kept?.outdated(look, SystemClock.elapsedRealtime()) == true) {
+                made = null
+                dropThumb()
+                timing.forget()
+            }
+        }
         made?.let {
             thumbWanted = true
             if (thumbShows !== it) showThumb(it, now.area, reader)
@@ -426,7 +435,9 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
                 main.postDelayed(::drawPicture, SAMPLE, TICK_MS)
                 return@takeClean
             }
+            val asked = SystemClock.elapsedRealtime()
             ChatGpt.get(this).pictures.draw(picture, wishFor(from.advice)) {
+                kept = picture?.let { KeptPicture(lookOf(it), asked) }
                 made = Sample(it, from.advice, from.turn, byChatGpt = true)
             }
         }
@@ -557,10 +568,11 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             private set
 
         /**
-         * What ChatGPT made. It stays until it is hidden or asked for again, because it takes a while and costs usage.
+         * What ChatGPT made. It stays while the camera is in the same place, because it takes a while and costs usage.
          * It is not lost when the guide is started again meanwhile.
          */
         private var made: Sample? = null
+        private var kept: KeptPicture? = null
 
         private const val ACTION_STOP = "stop"
         private const val EXTRA_RESULT = "result"

@@ -707,10 +707,12 @@ class SittingTest {
     private val atTable = Body(Pt(0.48f, 0.525f), Pt(0.405f, 0.585f), 0.12f, Pt(0.41f, 0.7f), null, left, right)
     private val head = Box(0.36f, 0.43f, 0.53f, 0.57f)
 
+    private val smallHead = Box(0.36f, 0.5f, 0.45f, 0.555f)
+
     private fun advise(body: Body, yaw: Float, plan: Plan = Plan(Scene.INDOOR), poseTurn: Int = 0, eyes: Float? = null): Advice {
         val coach = Coach()
         return (0L..2000L step 100).map {
-            val face = Face(head, yaw, eyes)
+            val face = Face(if (body.shoulderWidth < 0.1f) smallHead else head, yaw, eyes)
             coach.advise(
                 Frame(it, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body, listOf(face), zoom = 1f, maxZoom = 3f),
                 plan = plan, poseTurn = poseTurn,
@@ -736,11 +738,78 @@ class SittingTest {
         for (turn in 1..3) assertTrue(advise(atTable, 0f, poseTurn = turn).posture!!.suits(Shot.UPPER_BODY))
     }
 
-    @Test fun `knees level with the hips mean sitting`() {
-        val ankles = 0.85f
-        fun legs(side: Side, knee: Float) = side.copy(knee = Pt(side.hip!!.x + 0.1f, knee), ankle = Pt(side.hip!!.x + 0.1f, ankles))
-        val body = atTable.copy(ankle = Pt(0.5f, ankles))
-        assertEquals(Shot.UPPER_BODY, advise(body.copy(left = legs(left, 0.73f), right = legs(right, 0.71f)), 0f).shot)
+    /** Knees to the right of the hips and [drop] below them, and the feet below the knees, in torso lengths. */
+    private fun withLegs(drop: Float, forward: Float, feet: Float?): Body {
+        val out = forward * 0.115f / 0.75f
+        fun below(x: Float, torsos: Float) = Pt(x, 0.7f + torsos * 0.115f)
+        fun legs(side: Side, x: Float) =
+            side.copy(hip = below(x, 0f), knee = below(x + out, drop), ankle = feet?.let { below(x + out, it) })
+        return atTable.copy(
+            eye = Pt(0.405f, 0.525f), shoulderWidth = 0.08f, hip = below(0.405f, 0f), ankle = feet?.let { below(0.45f + out, it) },
+            left = legs(left, 0.37f), right = legs(right, 0.44f),
+            knees = below(0.405f + out, drop), feet = feet?.let { below(0.405f + out, it) },
+        )
+    }
+
+    private val seated = withLegs(drop = 0.2f, forward = 0.8f, feet = 1f)
+
+    @Test fun `someone who sits is shown down to the feet with a pose for sitting`() {
+        val advice = advise(seated, 0f)
+        assertEquals(Stance.SITTING, advice.stance)
+        assertEquals(Shot.SEATED, advice.shot)
+        assertTrue(Stance.SITTING in advice.posture!!.stances)
+        assertFalse("no drawn figure over them", advice.overlaid)
+        for (turn in 1..6) advise(seated, 0f, poseTurn = turn).posture?.let { assertTrue("$it", Stance.SITTING in it.stances) }
+    }
+
+    @Test fun `without the feet they are cut above the legs`() {
+        val advice = advise(withLegs(0.2f, 0.8f, null), 0f)
+        assertEquals(Stance.SITTING, advice.stance)
+        assertEquals(Shot.UPPER_BODY, advice.shot)
+        assertTrue(Stance.SITTING in advice.posture!!.stances)
+    }
+
+    @Test fun `whatever ChatGPT asks for never cuts through the legs of someone who sits`() {
+        assertEquals(Shot.SEATED, advise(seated, 0f, Plan(Scene.INDOOR, Shot.FULL_BODY)).shot)
+        assertEquals(Shot.UPPER_BODY, advise(seated, 0f, Plan(Scene.INDOOR, Shot.HALF_BODY)).shot)
+        val standing = withLegs(drop = 0.8f, forward = 0f, feet = 1.6f)
+        assertEquals(Stance.STANDING, advise(standing, 0f).stance)
+        assertEquals(Shot.FULL_BODY, advise(standing, 0f, Plan(Scene.INDOOR, Shot.SEATED)).shot)
+    }
+
+    @Test fun `someone who sits and looks at a phone is asked to sit up`() {
+        val advice = advise(seated, 45f, eyes = 0.1f)
+        assertTrue(advice.candid && advice.slumped)
+        assertNull(advice.posture)
+    }
+
+    @Test fun `feet close to the hips mean crouching`() {
+        val advice = advise(withLegs(drop = 0.1f, forward = 0.7f, feet = 0.5f), 0f)
+        assertEquals(Stance.LOW, advice.stance)
+        assertTrue(Stance.LOW in advice.posture!!.stances)
+    }
+
+    @Test fun `a child far below an adult is a reason to go down`() {
+        fun together(second: Float) = Coach().let { coach ->
+            (0L..2000L step 100).map {
+                val faces = listOf(Face(Box(0.4f, 0.3f, 0.49f, 0.37f)), Face(Box(0.52f, second, 0.61f, second + 0.07f)))
+                coach.advise(Frame(it, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, null, faces, zoom = 1f, maxZoom = 3f))
+            }.last()
+        }
+        assertTrue(together(0.5f).headsApart)
+        assertFalse(together(0.33f).headsApart)
+    }
+
+    @Test fun `a picture is outdated after a while in another place`() {
+        val here = List(64) { 100f }
+        val there = List(64) { 180f }
+        val kept = KeptPicture(here, 0)
+        assertFalse(kept.outdated(there, 30_000))
+        assertFalse("shown for a while first", kept.outdated(there, 40_000))
+        assertFalse(kept.outdated(here, 41_000))
+        assertFalse(kept.outdated(there, 50_000))
+        assertTrue(kept.outdated(there, 57_000))
+        assertTrue("too old", KeptPicture(here, 0).outdated(here, 400_000))
     }
 
     @Test fun `ChatGPT can leave someone as they are`() =

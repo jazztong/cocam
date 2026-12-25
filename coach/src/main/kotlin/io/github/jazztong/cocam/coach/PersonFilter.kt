@@ -29,11 +29,14 @@ class PersonFilter {
 
     /** When a picture ends at the waist, the detector may squeeze hips and legs into it all the same. */
     private fun withoutInventedLegs(body: Body, faceHeight: Float): Body {
+        // Feet well above the lower edge are real, however short the rest looks, as with a child that bends over a table.
+        if (body.feet != null && body.feet.y < 0.88f) return body
         fun Pt.ifReal(faces: Float) = takeIf { y - body.shoulder.y > faceHeight * faces }
         fun Side.checked() =
             copy(hip = hip?.ifReal(HIP), knee = knee?.ifReal(KNEE), ankle = ankle?.ifReal(ANKLE))
         return body.copy(
             hip = body.hip?.ifReal(HIP), ankle = body.ankle?.ifReal(ANKLE),
+            knees = body.knees?.ifReal(KNEE), feet = body.feet?.ifReal(ANKLE),
             left = body.left?.checked(), right = body.right?.checked(),
         )
     }

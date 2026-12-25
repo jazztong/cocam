@@ -29,7 +29,7 @@ class Coach {
     private var sunOnRight: Boolean? = null
 
     private val legsHidden = Latch()
-    private val sitting = Latch()
+    private val stance = Settled<Stance?>(null)
     private val busy = Latch()
     private val dark = Latch()
 
@@ -75,19 +75,34 @@ class Coach {
         val yaw = person?.let { near.faces.minByOrNull { face -> abs(face.box.centerX - it.eye.x) } }?.yawDeg
         val turnedAway = if (frame.body?.whole == true) true else busy.value
         val candid = person != null && busy.follow(yaw?.let { abs(it) > CANDID_YAW } ?: turnedAway, frame.timeMs)
+        val held = person?.let { stance.follow(Stance.of(it, torsoOf(it), frame.aspect), frame.timeMs) }
+        // Folded legs hide the feet from the detector, but on the ground they are not far from where it thinks.
+        val whole = if (held == Stance.LOW && person.ankle == null) person.copy(ankle = person.feet) else person
         val subject = if (group != null) {
             groupSubject(group, frame)
         } else {
-            val resolved = if (shot != Shot.AUTO) shot else plan.shot?.takeIf { it != Shot.VIEW } ?: pickShot(person!!, plan.scene, frame)
-            personSubject(person!!, resolved, if (candid && resolved != Shot.CLOSE_UP) lookRoom(yaw, plan) else targetX(resolved, plan), frame)
+            val wanted = shot.takeIf { it != Shot.AUTO } ?: plan.shot?.takeIf { it != Shot.VIEW }
+            val picked = wanted ?: pickShot(person!!, plan.scene, frame)
+            val resolved = when {
+                held?.seated == true -> seated(picked, whole!!.ankle != null, asked = wanted != null)
+                // They got up since ChatGPT looked.
+                picked == Shot.SEATED -> if (person!!.ankle != null) Shot.FULL_BODY else Shot.UPPER_BODY
+                else -> picked
+            }
+            personSubject(whole!!, resolved, if (candid && resolved != Shot.CLOSE_UP) lookRoom(yaw, plan) else targetX(resolved, plan), frame)
         }
-        val posture = if (person != null) postureFor(subject.shot, if (candid) plan.copy(natural = true) else plan, poseTurn) else null
-        val actual = person?.let { poseOf(it, frame.aspect) }
+        val posture = if (person != null) postureFor(subject.shot, if (candid) plan.copy(natural = true) else plan, poseTurn, held) else null
+        val actual = person?.takeIf { posture?.upright != false }?.let { poseOf(it, frame.aspect) }
+            ?.let { if (held?.seated == true) it.armsAlone() else it }
         if (posture != judged) judge = PoseJudge()
         judged = posture
         val match = posture?.let { if (actual != null) judge.judge(it.pose, actual) else PoseMatch(it.pose, emptyMap()) }
         judgeAs(subject.shot)
-        val next = evaluate(subject, frame, match, actual, candid)
+        val headsApart = group != null && areApart(group)
+        val judgedMove = evaluate(subject, frame, match, actual, candid)
+        val slumped = candid && held == Stance.SITTING && posture == null
+        val request = if (headsApart) HEADS else if (slumped) SIT_UP else posture.takeIf { it?.upright == false || held?.seated == true }
+        val next = if (judgedMove.move == Move.SHOOT && isAsking(request, frame.timeMs)) Instruction(Move.POSE) else judgedMove
         val tip = lightTip(frame.light, dark.value)
         if (tip == null) passed += Check.LIGHT else passed -= Check.LIGHT
         score.rate(Check.LIGHT, if (tip == null) 1f else 0f)
@@ -104,6 +119,9 @@ class Coach {
             tip = plan.tip,
             zoom = zoomFor(subject.shot, frame),
             candid = candid,
+            stance = held,
+            slumped = slumped,
+            headsApart = headsApart,
             score = score.read(ready = next.move == Move.SHOOT),
         )
     }
@@ -127,7 +145,7 @@ class Coach {
     private fun standing(frame: Frame, shot: Shot, plan: Plan, poseTurn: Int, instruction: Instruction): Advice {
         // Nobody sits there yet, and someone who is asked to stand somewhere stands.
         val resolved = (if (shot != Shot.AUTO) shot else plan.shot ?: plan.scene.standShot)
-            .let { if (it == Shot.UPPER_BODY) Shot.HALF_BODY else it }
+            .let { if (it == Shot.UPPER_BODY) Shot.HALF_BODY else if (it == Shot.SEATED) Shot.FULL_BODY else it }
         val spec = SPECS.getValue(resolved)
         val x = targetX(resolved, plan)
         val halfWidth = spec.torso * HALF_WIDTH / frame.aspect
@@ -207,10 +225,40 @@ class Coach {
         )
     }
 
-    private fun postureFor(shot: Shot, plan: Plan, turn: Int): Posture? {
-        val fitting = (plan.postures + Posture.entries).distinct().filter { it.suits(shot) }
+    private var requested: Any? = null
+    private var requestedMs = 0L
+
+    /** Whether to spend a moment on asking for this, now that the picture itself is right. */
+    private fun isAsking(request: Any?, now: Long): Boolean {
+        if (request != requested) {
+            requested = request
+            requestedMs = now
+        }
+        return request != null && now - requestedMs < ASK_MS
+    }
+
+    /** Heads of an adult and a child, or of someone standing beside someone who sits. Larger groups have rows. */
+    private fun areApart(faces: List<Face>): Boolean {
+        val heights = faces.map { it.box.centerY }
+        return faces.size <= 4 && heights.max() - heights.min() > 1.8f * faces.map { it.box.height }.average()
+    }
+
+    /** Someone who sits is shown down to the feet or cut at the table, but never through the legs. */
+    private fun seated(shot: Shot, feet: Boolean, asked: Boolean) = when (shot) {
+        Shot.CLOSE_UP, Shot.UPPER_BODY -> if (feet && !asked && shot == Shot.UPPER_BODY) Shot.SEATED else shot
+        Shot.HALF_BODY -> if (feet && !asked) Shot.SEATED else Shot.UPPER_BODY
+        else -> if (feet) Shot.SEATED else Shot.UPPER_BODY
+    }
+
+    private fun Pose.armsAlone(): Pose {
+        fun Side.arm() = copy(hip = null, knee = null, ankle = null)
+        return Pose(left.arm(), right.arm())
+    }
+
+    private fun postureFor(shot: Shot, plan: Plan, turn: Int, stance: Stance? = null): Posture? {
+        val fitting = (plan.postures + Posture.entries).distinct().filter { it.suits(shot, stance ?: Stance.STANDING) }
         // Null leaves them as they are. That comes first where little of the body shows, elsewhere last.
-        val natural = plan.natural || shot == Shot.CLOSE_UP || shot == Shot.UPPER_BODY
+        val natural = plan.natural || shot == Shot.CLOSE_UP || shot == Shot.UPPER_BODY && stance?.seated != true || stance == Stance.LEANING
         val options = if (natural) listOf(null) + fitting else fitting + null
         return options[turn % options.size]
     }
@@ -334,7 +382,7 @@ class Coach {
         if (seen == null) {
             if (frame.timeMs - lastSeenMs > LOST_MS) {
                 body = null
-                for (latch in listOf(legsHidden, sitting, busy)) latch.forget()
+                for (latch in listOf(legsHidden, stance, busy)) latch.forget()
                 lookingRight = null
             }
             return body
@@ -353,6 +401,8 @@ class Coach {
         left = b.left?.let { blend(a.left ?: it, it) },
         right = b.right?.let { blend(a.right ?: it, it) },
         faceHeight = b.faceHeight?.let { blend(a.faceHeight ?: it, it) } ?: a.faceHeight,
+        knees = b.knees?.let { blend(a.knees ?: it, it) },
+        feet = b.feet?.let { blend(a.feet ?: it, it) },
         whole = b.whole,
     )
 
@@ -373,48 +423,49 @@ class Coach {
         val best = SIZES.minBy { misfit(torso, it) }
         if (misfit(torso, best) * 1.15f < misfit(torso, autoShot)) autoShot = best
         if (b.left != null && autoShot != Shot.CLOSE_UP) {
-            // Behind a table or cut off there are no feet to show, and someone sitting is no standing full body either.
+            // Behind a table or cut off there are no feet to show.
             val noFeet = legsHidden.follow(b.ankle == null, frame.timeMs)
-            val sits = sitting.follow(isSitting(b), frame.timeMs)
-            if (sits || noFeet && autoShot == Shot.FULL_BODY) return Shot.UPPER_BODY
+            if (noFeet && autoShot == Shot.FULL_BODY) return Shot.UPPER_BODY
         }
         return if (autoShot == Shot.FULL_BODY && scene.standShot == Shot.SCENIC) Shot.SCENIC else autoShot
     }
 
-    /** The thighs point at the camera or sideways, so the knees are hardly below the hips. */
-    private fun isSitting(b: Body): Boolean {
-        val hip = b.hip ?: return false
-        val knee = listOfNotNull(b.left?.knee, b.right?.knee).maxOfOrNull { it.y } ?: return false
-        return knee - hip.y < torsoOf(b) * 0.5f
-    }
-
     private fun personSubject(b: Body, shot: Shot, targetX: Float, frame: Frame): Subject {
-        val standing = shot == Shot.FULL_BODY || shot == Shot.SCENIC
+        val whole = shot == Shot.FULL_BODY || shot == Shot.SCENIC || shot == Shot.SEATED
         val spec = SPECS.getValue(shot)
         val torso = torsoOf(b)
         val top = b.eye.y - torso * EYE_TO_CROWN
-        val bottom = if (standing && b.ankle != null) {
+        val bottom = if (whole && b.ankle != null) {
             b.ankle.y + torso * ANKLE_TO_GROUND
         } else {
             top + torso * spec.span
         }
         val span = max(bottom - top, 0.02f)
-        val ratio = span / (spec.bottom - spec.top)
-        val halfWidth = torso * HALF_WIDTH / frame.aspect
-        val x = (b.eye.x + b.shoulder.x) / 2
+        val distance = TORSO_M * frame.focal / torso
+        val filled = span / (spec.bottom - spec.top)
+        // Folded up, someone is small. There may be no room to zoom and step back, so they need not fill the picture.
+        val ratio = if (shot == Shot.SEATED) max(filled, min(1f, spec.minDistanceM / distance)) else filled
+        val middle = (spec.top + spec.bottom) / 2
+        // Knees reach far to one side or both.
+        val across = if (shot == Shot.SEATED) {
+            listOfNotNull(b.left?.shoulder, b.right?.shoulder, b.left?.knee, b.right?.knee, b.knees, b.feet).map { it.x }
+        } else emptyList()
+        val reach = if (across.isEmpty()) 0f else (across.max() - across.min()) / 2 + torso * 0.15f / frame.aspect
+        val halfWidth = max(torso * HALF_WIDTH / frame.aspect, reach)
+        val x = if (across.isEmpty()) (b.eye.x + b.shoulder.x) / 2 else (across.max() + across.min()) / 2
         val lensLevelY = b.shoulder.y + torso * spec.lensBelowShoulder
         return Subject(
             shot = shot,
             box = Box(x - halfWidth, top, x + halfWidth, bottom),
-            target = Box(targetX - halfWidth / ratio, spec.top, targetX + halfWidth / ratio, spec.bottom),
+            target = Box(targetX - halfWidth / ratio, middle - span / ratio / 2, targetX + halfWidth / ratio, middle + span / ratio / 2),
             sizeRatio = ratio,
-            sizeTolerance = if (shot == Shot.UPPER_BODY) 0.35f else 0.15f,
-            distanceM = TORSO_M * frame.focal / torso,
+            sizeTolerance = if (shot == Shot.UPPER_BODY) 0.35f else if (shot == Shot.SEATED) 0.25f else 0.15f,
+            distanceM = distance,
             minDistanceM = spec.minDistanceM,
             raiseM = (horizonY(frame) - lensLevelY) / torso * TORSO_M,
             raiseToleranceM = spec.heightToleranceM,
             dx = x - targetX,
-            dy = if (standing) (top + bottom - spec.top - spec.bottom) / 2 else top - spec.top,
+            dy = if (whole) (top + bottom - spec.top - spec.bottom) / 2 else top - spec.top,
         )
     }
 
@@ -434,7 +485,9 @@ class Coach {
         )
         val face = max(faces.map { it.box.height }.average().toFloat(), 0.01f)
         val ratio = max(box.width / 0.7f, face / 0.08f)
-        val eyeY = faces.map { it.box.top + it.box.height * 0.35f }.average().toFloat()
+        val eyes = faces.map { it.box.top + it.box.height * 0.35f }
+        // Beside an adult, a child is not looked down on.
+        val eyeY = if (areApart(faces)) eyes.max() else eyes.average().toFloat()
         val lensLevelY = eyeY + face * 0.3f / FACE_M
         val halfW = box.width / ratio / 2
         val halfH = box.height / ratio / 2
@@ -543,6 +596,10 @@ class Coach {
             return max(measured ?: max(fromHead, fromWidth), max(fromFace, 0.02f))
         }
 
+        /** Long enough to say it and see them move. */
+        private const val ASK_MS = 5000L
+        private const val HEADS = "heads"
+        private const val SIT_UP = "sit up"
         private const val HOLD_MS = 350L
         private const val LOST_MS = 700L
         private const val CANDID_YAW = 30f
@@ -570,7 +627,10 @@ class Coach {
             // Waist height keeps legs and torso in proportion.
             Shot.FULL_BODY to Spec(3.48f, 0.92f, 0.8f, 0.20f, 2.0f),
             // Head to waist with room for the place around them, from chest height.
-            Shot.UPPER_BODY to Spec(1.6f, 0.84f, 0.2f, 0.25f, 0.9f, top = 0.28f),
+            // It is mostly used at tables, where there is no room to stand back.
+            Shot.UPPER_BODY to Spec(1.6f, 0.84f, 0.2f, 0.25f, 0.7f, top = 0.28f),
+            // From the height of their chest, for which the photographer has to come down.
+            Shot.SEATED to Spec(2.9f, 0.90f, 0.3f, 0.25f, 0.9f, top = 0.16f),
             // Cut at mid-thigh, never at a joint, from chest height.
             Shot.HALF_BODY to Spec(2.09f, 1f, 0.3f, 0.18f, 1.4f),
             // Eye level.
@@ -579,14 +639,14 @@ class Coach {
     }
 }
 
-/** Follows a yes or no that has to last for a moment, so one odd frame changes nothing. */
-private class Latch {
-    var value = false
+/** Follows something that has to last for a moment, so one odd frame changes nothing. */
+private open class Settled<T>(private val start: T) {
+    var value = start
         private set
     private var known = false
     private var sinceMs = 0L
 
-    fun follow(now: Boolean, timeMs: Long): Boolean {
+    fun follow(now: T, timeMs: Long): T {
         if (now == value && known) sinceMs = timeMs
         else if (!known || timeMs - sinceMs >= 700) {
             value = now
@@ -597,10 +657,12 @@ private class Latch {
     }
 
     fun forget() {
-        value = false
+        value = start
         known = false
     }
 }
+
+private class Latch : Settled<Boolean>(false)
 
 /**
  * Focal length over frame height, for a lens with the given 35 mm equivalent on a 4:3 sensor.

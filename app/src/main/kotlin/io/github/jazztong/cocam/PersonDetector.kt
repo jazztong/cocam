@@ -83,8 +83,8 @@ class PersonDetector(private val executor: Executor) : Closeable {
     }
 
     private fun toBody(pose: Pose, width: Float, height: Float): Body? {
-        fun point(type: Int): Pt? = pose.getPoseLandmark(type)
-            ?.takeIf { it.inFrameLikelihood >= MIN_LIKELIHOOD }
+        fun point(type: Int, likelihood: Float = MIN_LIKELIHOOD): Pt? = pose.getPoseLandmark(type)
+            ?.takeIf { it.inFrameLikelihood >= likelihood }
             ?.let { Pt(it.position.x / width, it.position.y / height) }
             ?.takeIf { it.x in 0f..1f && it.y in 0f..1f }
 
@@ -120,6 +120,8 @@ class PersonDetector(private val executor: Executor) : Closeable {
             ankle = ankles.maxByOrNull { it.y },
             left = sides[0],
             right = sides[1],
+            knees = middle(point(PoseLandmark.LEFT_KNEE, HALF_HIDDEN), point(PoseLandmark.RIGHT_KNEE, HALF_HIDDEN)),
+            feet = middle(point(PoseLandmark.LEFT_ANKLE, HALF_HIDDEN), point(PoseLandmark.RIGHT_ANKLE, HALF_HIDDEN)),
             whole = isWhole(pose, height),
         )
     }
@@ -142,5 +144,6 @@ class PersonDetector(private val executor: Executor) : Closeable {
     private companion object {
         const val PLACE_INTERVAL_MS = 500L
         const val MIN_LIKELIHOOD = 0.6f
+        const val HALF_HIDDEN = 0.3f
     }
 }
