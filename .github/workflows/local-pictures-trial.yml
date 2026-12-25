@@ -8,19 +8,42 @@ on:
     paths: ['trial/**']
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: local-pictures-trial-${{ github.sha }}
 
 jobs:
-  encoder:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+  sizes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [beach, sunset, bay]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
-      - run: python trial/encoder.py
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub pillow
+      - run: python trial/sizes.py ${{ matrix.scene }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.scene }}
+          path: trial/out
+
+  publish:
+    needs: sizes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - run: |
+          cd out
+          git init -q -b results
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-photo

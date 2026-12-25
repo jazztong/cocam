@@ -9,10 +9,10 @@ def model(name="unet_fp16.onnx"):
                            revision="0f70bf088c34483139b7d2ec59e0cb8447658e05")
 
 
-def feed():
+def feed(wish="man_right"):
     """What the app gives the model in its first step, with noise in place of the photo."""
     rng = np.random.default_rng(1)
-    wish = np.fromfile("picturetest/src/main/assets/wishes/man_right.f16", np.float16).reshape(-1, 2048)
+    wish = np.fromfile(f"picturetest/src/main/assets/wishes/{wish}.f16", np.float16).reshape(-1, 2048)
     words = np.zeros((1, WORDS, 2048), np.float16)
     words[0, :len(wish)] = wish
     return {
