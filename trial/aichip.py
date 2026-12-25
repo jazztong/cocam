@@ -19,7 +19,7 @@ def closeness(a, b):
     return f"off by {np.sqrt(np.mean((a - b) ** 2)) / (b.std() + 1e-9):.4f} of the spread, broken {int((~np.isfinite(a)).sum())}"
 
 
-if len(sys.argv) == 2:
+if not sys.argv[1].endswith(".onnx"):  # How many pieces, and which one to simulate if any.
     folder = "/tmp/pieces"
     files = cut(model(), int(sys.argv[1]), folder)
     known = feed()
@@ -33,13 +33,15 @@ if len(sys.argv) == 2:
         with open(f"{file}.values", "wb") as values:
             pickle.dump((inputs, outputs), values)
     print("all pieces on the processor", describe(list(outputs.values())[0]), flush=True)
-    for file in files:
-        for work in ("prepare", "run"):
-            try:
-                done = subprocess.run([sys.executable, __file__, file, work], timeout=400, capture_output=True, text=True, errors="replace")
-                print("\n".join(l[:900] for l in done.stdout.splitlines() if l.startswith("RESULT")) or done.stderr[-1500:], flush=True)
-            except subprocess.TimeoutExpired:
-                print(os.path.basename(file), work, "took more than 400 s", flush=True)
+    works = [(file, "prepare") for file in files]
+    if len(sys.argv) == 3:
+        works = [(files[int(sys.argv[2])], work) for work in ("prepare", "run")]
+    for file, work in works:
+        try:
+            done = subprocess.run([sys.executable, __file__, file, work], timeout=1200, capture_output=True, text=True, errors="replace")
+            print("\n".join(l[:900] for l in done.stdout.splitlines() if l.startswith("RESULT")) or done.stderr[-1500:], flush=True)
+        except subprocess.TimeoutExpired:
+            print(os.path.basename(file), work, "took more than 20 minutes", flush=True)
     sys.exit()
 
 import onnxruntime_qnn as qnn
