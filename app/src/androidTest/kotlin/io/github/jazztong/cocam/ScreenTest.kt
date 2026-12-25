@@ -7,6 +7,7 @@ import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,6 +52,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ScreenTest {
@@ -67,9 +71,37 @@ class ScreenTest {
         device.executeShellCommand("wm density reset")
     }
 
+    /** From the first screen to the camera of the app itself. */
+    private fun openOwnCamera() = device.wait(Until.findObject(By.text("Use Co Cam's camera")), 20_000).click()
+
+    @Test
+    fun startsWithOneButton() {
+        device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW deny")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull(device.wait(Until.findObject(By.text("Start guiding")), 20_000))
+                saveScreenshot("home")
+                device.findObject(By.text("Show on top of your camera")).click()
+                assertTrue("settings open", device.wait(Until.gone(By.text("Start guiding")), 20_000))
+                Thread.sleep(2_000)
+                device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+                // Back by itself, and on to what Android asks before it shares the screen.
+                val asked = device.wait(Until.findObject(By.pkg("com.android.systemui").textContains("Co Cam")), 20_000)
+                saveScreenshot("asks_for_screen")
+                assertNotNull("goes on by itself", asked)
+                device.pressBack()
+                assertNotNull(device.wait(Until.findObject(By.text("✓ On")), 10_000))
+                saveScreenshot("home_ready")
+            }
+        } finally {
+            device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        }
+    }
+
     @Test
     fun takesAPhoto() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            openOwnCamera()
             assertNotNull(device.wait(Until.findObject(By.desc("Take photo")), 20_000))
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             // The emulated camera needs a moment before it can take a picture.
@@ -120,6 +152,7 @@ class ScreenTest {
     @Test
     fun explainsChatGpt() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            openOwnCamera()
             device.wait(Until.findObject(By.text("More")), 20_000).click()
             val connect = device.wait(Until.findObject(By.text("Connect ChatGPT")), 10_000)
             saveScreenshot("more")
@@ -129,10 +162,74 @@ class ScreenTest {
         }
     }
 
+    /** Turns the debug mode on by hand, and makes a report of what it kept. */
+    @Test
+    fun makesADebugReport() {
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                openOwnCamera()
+                device.wait(Until.findObject(By.text("More")), 20_000).click()
+                device.wait(Until.findObject(By.text("Debug mode")), 10_000).click()
+                device.wait(Until.findObject(By.text("Turn on")), 10_000).click()
+                assertTrue("closes", device.wait(Until.gone(By.text("Turn on")), 10_000))
+                assertTrue("is on", DebugLog.on)
+                // Long enough for the camera to be looked at.
+                Thread.sleep(8_000)
+                DebugLog.note("signed in with token=abc123 as someone@example.com")
+                DebugLog.show(testPhoto(), "A test photo")
+                device.findObject(By.text("Debug mode")).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Send report")), 10_000))
+                saveScreenshot("debug_mode")
+
+                val done = CountDownLatch(1)
+                var report: Uri? = null
+                scenario.onActivity {
+                    DebugReport.save(it) { file ->
+                        report = file
+                        done.countDown()
+                    }
+                }
+                assertTrue("in time", done.await(60, TimeUnit.SECONDS))
+                context.contentResolver.openFileDescriptor(report!!, "r")!!.use { file ->
+                    PdfRenderer(file).use { pdf ->
+                        for (at in 0 until pdf.pageCount) pdf.openPage(at).use { page ->
+                            val picture = createBitmap(page.width * 2, page.height * 2)
+                            picture.eraseColor(android.graphics.Color.WHITE)
+                            page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            savePicture("report_$at", picture)
+                        }
+                    }
+                }
+                context.contentResolver.delete(report!!, null, null)
+
+                val read = CountDownLatch(1)
+                DebugLog.read { lines, _, pictures ->
+                    val log = lines.joinToString("\n")
+                    kept = Triple(log, pictures.size, pictures.joinToString("\n") { it.caption })
+                    read.countDown()
+                }
+                assertTrue(read.await(10, TimeUnit.SECONDS))
+                val (log, pictures, captions) = kept
+                assertTrue("notes the advice: $log", "scene" in log && "own camera" in log)
+                assertFalse("no secrets: $log", "abc123" in log || "example.com" in log)
+                assertTrue("keeps the view too, but has $pictures", pictures >= 2)
+                assertTrue(captions, "A test photo" in captions)
+                device.findObject(By.text("Turn off and delete")).click()
+                assertTrue("closes", device.wait(Until.gone(By.text("Turn off and delete")), 10_000))
+                Thread.sleep(500)
+                assertFalse("deletes everything", File(context.filesDir, "debug").exists())
+            }
+        } finally {
+            DebugLog.turn(context, false)
+        }
+    }
+
+    private var kept = Triple("", 0, "")
+
     /** A camera app that does not turn, held sideways with the top of the phone to the left or to the right. */
     @Test
     fun guidesSideways() {
-        for (turn in listOf(90, 270)) {
+        for ((turn, menu) in listOf(0 to true, 90 to false, 270 to false, 90 to true)) {
             val upright = testPhoto()
             val lying = Bitmap.createBitmap(
                 upright, 0, 0, upright.width, upright.height, Matrix().apply { postRotate(-turn.toFloat()) }, true,
@@ -151,13 +248,14 @@ class ScreenTest {
                             )
                             ScreenGuide(ScreenAdvice(advice, 0f, CoachBox(0f, 116.dp / maxHeight, 1f, (116.dp + height) / maxHeight), turn))
                             Box(Modifier.offset(y = 34.dp)) {
-                                GuideCard(advice, turn, Shot.AUTO, 2f, {}, {}, {}, CameraSettings(), ChatGpt.get(context), {}, true, {}, {}, {})
+                                val settings = CameraSettings(ControlState.NOT_ALLOWED) {}
+                                GuideCard(advice, turn, Shot.AUTO, 2f, settings, ChatGpt.get(context), true, menu, GuideActions())
                             }
                         }
                     }
                 }
                 Thread.sleep(1_500)
-                saveScreenshot("sideways_$turn")
+                saveScreenshot(if (menu) "menu_$turn" else "sideways_$turn")
             }
         }
     }
@@ -179,8 +277,30 @@ class ScreenTest {
     }
 
     @Test
+    fun saysWhatChatGptIsDoing() {
+        val photo = testPhoto()
+        val sample = Sample(photo, coachPhoto(detectPeople(photo), 0.75f, Shot.HALF_BODY), byChatGpt = true)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                it.setContent {
+                    CoCamTheme {
+                        FlowRow(Modifier.padding(top = 60.dp)) {
+                            ChatGptStatus.entries.forEach { status -> ChatGptLine(status, Modifier.padding(8.dp)) {} }
+                            SampleThumb(sample, Modifier.size(120.dp, 160.dp)) {}
+                        }
+                    }
+                }
+            }
+            assertNotNull(device.wait(Until.findObject(By.textStartsWith("ChatGPT is drawing… 3")), 20_000))
+            assertNotNull(device.findObject(By.text("ChatGPT failed · tap to see why")))
+            saveScreenshot("chatgpt_status")
+        }
+    }
+
+    @Test
     fun opensThePreview() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            openOwnCamera()
             assertNotNull(device.wait(Until.findObject(By.textContains("The view alone")), 20_000))
             clickSteadily(By.desc("The best shot"))
             assertNotNull("preview opens", device.wait(Until.findObject(By.text("Tap to go back")), 10_000))
@@ -197,7 +317,7 @@ class ScreenTest {
                 it.setContent {
                     FlowRow(Modifier.fillMaxSize().background(Color(0xFF6D8FA8)).padding(top = 60.dp)) {
                         for (posture in Posture.entries) {
-                            PoseFigure(PoseMatch(posture.pose, emptyMap()), Modifier.size(130.dp, 240.dp))
+                            PoseFigure(PoseMatch(posture.pose, emptyMap()), Modifier.size(100.dp, 170.dp))
                         }
                     }
                 }
@@ -271,10 +391,13 @@ fun closeSystemBoxes() {
 }
 
 fun saveScreenshot(name: String) {
+    savePicture(name, automation.takeScreenshot() ?: return)
+}
+
+fun savePicture(name: String, picture: Bitmap) {
     val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-    val shot = automation.takeScreenshot() ?: return
     File(folder).mkdirs()
-    File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
 /** What every thread of the app is doing, and the end of the phone's log, to find out why something hangs. */

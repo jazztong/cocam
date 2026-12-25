@@ -42,12 +42,13 @@ class SampleTiming {
         since = null
     }
 
-    private fun differ(a: List<Float>, b: List<Float>) =
-        if (a.size != b.size) Float.MAX_VALUE else a.indices.sumOf { abs(a[it] - b[it]).toDouble() }.toFloat() / a.size
-
     private companion object {
         const val MOVED = 14f
         const val SETTLED_MS = 800L
         const val PAUSE_MS = 4000L
     }
 }
+
+/** How far two pictures are apart, patch by patch. */
+internal fun differ(a: List<Float>, b: List<Float>) =
+    if (a.size != b.size) Float.MAX_VALUE else a.indices.sumOf { abs(a[it] - b[it]).toDouble() }.toFloat() / a.size

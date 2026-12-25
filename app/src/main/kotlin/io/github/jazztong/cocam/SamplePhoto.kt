@@ -41,7 +41,7 @@ fun samplePhoto(picture: Bitmap, advice: Advice): Bitmap? {
     val source = picture.copy(Bitmap.Config.ARGB_8888, true)
     val subject = advice.subject
     // Someone who is best left as they are is shown as they are, like a group.
-    val asTheyAre = subject != null && advice.pose == null
+    val asTheyAre = subject != null && !advice.overlaid
     val target = advice.target.takeIf { advice.view == null && advice.shot != Shot.GROUP && !asTheyAre }
     if (target != null && subject != null) removePerson(source, subject)
 

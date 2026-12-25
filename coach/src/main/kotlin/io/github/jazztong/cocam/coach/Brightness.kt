@@ -20,6 +20,9 @@ class Brightness private constructor(private val cells: IntArray) {
         return if (count > 0) sum.toFloat() / count else at(area.centerX, area.centerY)
     }
 
+    /** How much light there is. A bright sky over dark houses counts extra, because that is not the night. */
+    fun light(): Float = mean() + 100 * (cells.count { it > 100 }.toFloat() / cells.size - 0.1f).coerceAtLeast(0f)
+
     /** How busy an area is: the average step in brightness between neighbours, leaving out [except]. */
     fun detail(area: Box, except: Box? = null): Float {
         var sum = 0

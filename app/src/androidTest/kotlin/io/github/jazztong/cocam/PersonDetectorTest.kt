@@ -2,6 +2,7 @@ package io.github.jazztong.cocam
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Tasks
@@ -28,8 +29,10 @@ fun testPhoto(): Bitmap =
 
 fun detectPeople(photo: Bitmap, turn: Int = 0): People {
     val executor = Executors.newSingleThreadExecutor()
-    return PersonDetector(executor).use {
-        Tasks.await(it.detect(InputImage.fromBitmap(photo, turn)), 60, TimeUnit.SECONDS)
+    val upright = if (turn == 0) photo else
+        Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(turn.toFloat()) }, true)
+    return PersonDetector(InstrumentationRegistry.getInstrumentation().targetContext, executor).use {
+        Tasks.await(it.detect(InputImage.fromBitmap(photo, turn), upright::at), 60, TimeUnit.SECONDS)
     }
 }
 
@@ -47,6 +50,9 @@ fun coachPhoto(people: People, aspect: Float, shot: Shot, rollDeg: Float = 0f, p
     }.last()
 }
 
+/** The color at a place in the picture, from 0 to 1. */
+fun Bitmap.at(x: Float, y: Float) = getPixel((x * width).toInt(), (y * height).toInt())
+
 /** Runs the real models on a real photo. */
 @RunWith(AndroidJUnit4::class)
 class PersonDetectorTest {
@@ -59,6 +65,9 @@ class PersonDetectorTest {
         val face = people.faces.single()
         assertTrue("face at ${face.box}", face.box.centerX in 0.4f..0.6f && face.box.centerY in 0.1f..0.35f)
         assertTrue("eyes ${face.eyesOpen}", face.eyesOpen!! > 0.5f)
+
+        val everyone = people.everyone.single()
+        assertTrue("person at $everyone", everyone.sure > 0.6f && everyone.box.height > 0.8f)
 
         assertTrue("labels ${people.labels}", !people.labels.isNullOrEmpty())
 

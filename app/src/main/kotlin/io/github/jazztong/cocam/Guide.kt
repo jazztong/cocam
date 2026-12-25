@@ -10,6 +10,8 @@ import io.github.jazztong.cocam.coach.PersonFilter
 import io.github.jazztong.cocam.coach.Plan
 import io.github.jazztong.cocam.coach.Scene
 import io.github.jazztong.cocam.coach.Shot
+import io.github.jazztong.cocam.coach.Sunset
+import io.github.jazztong.cocam.coach.SunsetFinder
 import io.github.jazztong.cocam.coach.Tilt
 import io.github.jazztong.cocam.coach.focalOverHeight
 import kotlin.math.IEEErem
@@ -42,6 +44,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     }
 
     private val director = Director()
+    private val sunsets = SunsetFinder()
     private val filter = PersonFilter()
     private val coach = Coach()
     private var plan = Plan()
@@ -79,12 +82,14 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
         outside = Outside(plan, plan.sightX?.let { from?.direction(it) })
     }
 
+    /** @param zoomKnown false when [zoom] is only assumed */
     fun advise(
-        found: People, picture: Brightness, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
+        found: People, picture: Brightness, sunset: Sunset?, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
+        zoomKnown: Boolean = true,
     ): Advice {
-        val people = found.copy(body = filter.check(found.body, found.faces, timeMs))
+        val people = found.copy(body = filter.check(found.body, found.faces, timeMs, found.everyone))
         people.labels?.let {
-            val visible = people.body != null || people.faces.isNotEmpty()
+            val visible = people.body != null || people.faces.isNotEmpty() || people.everyone.any { p -> p.sure >= 0.5f && p.box.height > 0.3f }
             plan = director.plan(it, picture, visible, if (drawsOnPicture) last?.target else null)
         }
         outside?.let {
@@ -102,11 +107,15 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             pitchDeg = held.pitchDeg,
             body = people.body,
             faces = people.faces,
+            everyone = people.everyone,
             light = people.faces.maxByOrNull { it.box.height }?.let { Light(picture.mean(it.box), picture.mean()) },
             zoom = zoom,
             maxZoom = maxZoom,
             chosenZoom = chosen?.zoom ?: zoom,
             sightX = outside?.sightDeg?.let { now?.find(it) },
+            sunset = sunsets.follow(sunset, timeMs),
+            zoomKnown = zoomKnown,
+            brightness = picture.light(),
         )
         val advice = coach.advise(frame, shot, outside?.plan ?: plan, poseTurn)
         last = advice

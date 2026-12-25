@@ -1,7 +1,16 @@
 package io.github.jazztong.cocam
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -28,36 +37,59 @@ import kotlin.math.min
 
 /**
  * Drawn over the picture: the best framing of the person as a box, or where they should stand (dashed) while nobody
- * is there, and the horizon.
+ * is there, and the horizon while the phone is not level.
  *
  * @param figure show the pose to copy where the person should be, and mark where they are, instead of the box
  */
 @Composable
 fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier, figure: Boolean = false) {
     if (figure && advice != null) TargetFigure(advice, modifier)
+    val boxed = advice?.framing != null && (!figure || advice.view != null || !advice.overlaid)
+    val box = eased(advice?.box.takeIf { boxed })
+    val around = eased(advice?.subject.takeIf { !boxed })
+    val roll by animateFloatAsState(rollDeg, label = "roll")
     Canvas(modifier) {
         val target = advice?.target
-        val subject = advice?.subject
-        val framing = advice?.framing
-        if (framing != null && (!figure || advice.view != null || advice.pose == null && advice.shot != Shot.GROUP)) {
-            frameBox(framing, if (advice.ready) Good else Adjust)
-            aimArrow(advice.sideways ?: advice.instruction.move)
+        if (advice != null && boxed) {
+            box?.value?.let { frameBox(it.on(size), if (advice.ready) Good else Adjust, thirds = advice.sunset) }
+            aimArrow(advice.instruction.move)
         } else if (target != null) {
             val color = if (advice.ready) Good else Color.White
             when {
                 advice.shot == Shot.GROUP -> dashed(groupPath(target.on(size)), color)
-                figure && advice.pose != null -> Unit
+                figure && advice.overlaid -> Unit
                 else -> dashed(silhouette(target, Coach.spanInTorsos(advice.shot), size), color)
             }
-            if (subject != null) corners(subject.on(size), if (advice.ready) Good else Adjust)
+            around?.value?.let { corners(it.on(size), if (advice.ready) Good else Adjust) }
             aimArrow(advice.instruction.move)
         }
-        level(rollDeg, advice != null && Check.LEVEL in advice.passed)
+        if (advice != null && Check.LEVEL !in advice.passed) level(roll)
     }
 }
 
-private fun Box.on(size: Size) =
+/** The best framing, null while it is no help: when it is as good as the whole picture, and not all is right yet. */
+val Advice.box: Box?
+    get() = framing?.takeUnless {
+        val whole = it.left < EDGE && it.top < EDGE && it.right > 1 - EDGE && it.bottom > 1 - EDGE
+        whole && !ready && !sunset
+    }
+
+private const val EDGE = 0.07f
+
+/** Glides to where the box is now, instead of jumping there with every picture that was looked at. */
+@Composable
+private fun eased(box: Box?): State<Rect>? {
+    if (box == null) return null
+    val now = Rect(box.left, box.top, box.right, box.bottom)
+    val shown = remember { Animatable(now, Rect.VectorConverter) }
+    LaunchedEffect(now) { shown.animateTo(now, spring(stiffness = Spring.StiffnessMediumLow)) }
+    return shown.asState()
+}
+
+private fun Rect.on(size: Size) =
     Rect(left * size.width, top * size.height, right * size.width, bottom * size.height)
+
+private fun Box.on(size: Size) = Rect(left, top, right, bottom).on(size)
 
 private fun DrawScope.dashed(path: Path, color: Color) {
     val line = 2.5.dp.toPx()
@@ -92,10 +124,10 @@ private fun silhouette(target: Box, span: Float, size: Size): Path {
     }
 }
 
-/** With lines at thirds, like the grid of a camera. Stays on the picture, so there is always a box to see. */
-private fun DrawScope.frameBox(framing: Box, color: Color) {
+/** @param thirds with lines at thirds, like the grid of a camera, to put something on. Stays on the picture, so there is always a box to see. */
+private fun DrawScope.frameBox(framing: Rect, color: Color, thirds: Boolean) {
     val inset = 5.dp.toPx()
-    val area = framing.on(size).let {
+    val area = framing.let {
         Rect(
             it.left.coerceIn(inset, size.width - inset), it.top.coerceIn(inset, size.height - inset),
             it.right.coerceIn(inset, size.width - inset), it.bottom.coerceIn(inset, size.height - inset),
@@ -106,6 +138,7 @@ private fun DrawScope.frameBox(framing: Box, color: Color) {
     val radius = CornerRadius(8.dp.toPx())
     drawRoundRect(Color.Black.copy(alpha = 0.35f), area.topLeft, area.size, radius, Stroke(line * 2))
     drawRoundRect(color, area.topLeft, area.size, radius, Stroke(line))
+    if (!thirds) return
     val thin = 1.dp.toPx()
     val faint = Color.White.copy(alpha = 0.4f)
     for (third in 1..2) {
@@ -128,10 +161,9 @@ private fun DrawScope.corners(area: Rect, color: Color) {
 }
 
 /** A line that stays parallel to the ground, against two fixed marks. */
-private fun DrawScope.level(rollDeg: Float, passed: Boolean) {
+private fun DrawScope.level(rollDeg: Float) {
     // Pointing far off level, for instance straight down, the angle means nothing.
     if (abs(rollDeg) > 45) return
-    val color = if (passed) Good else Adjust
     val reach = size.minDimension * 0.18f
     val line = 2.dp.toPx()
     for (side in listOf(-1, 1)) {
@@ -140,7 +172,7 @@ private fun DrawScope.level(rollDeg: Float, passed: Boolean) {
         )
     }
     rotate(rollDeg) {
-        drawLine(color, center - Offset(reach, 0f), center + Offset(reach, 0f), line, StrokeCap.Round)
+        drawLine(Adjust, center - Offset(reach, 0f), center + Offset(reach, 0f), line, StrokeCap.Round)
     }
 }
 
@@ -151,7 +183,7 @@ private fun DrawScope.aimArrow(move: Move) {
         Move.AIM_LEFT -> 180f to Offset(inset, center.y)
         Move.AIM_RIGHT -> 0f to Offset(size.width - inset, center.y)
         Move.AIM_UP -> -90f to Offset(center.x, inset)
-        Move.AIM_DOWN -> 90f to Offset(center.x, size.height - length * 2.2f)
+        Move.AIM_DOWN -> 90f to Offset(center.x, size.height * 0.72f)
         else -> return
     }
     arrow(at, length, degrees, Adjust, 6.dp.toPx())
@@ -228,7 +260,7 @@ fun MoveIcon(move: Move?, color: Color, modifier: Modifier = Modifier, shot: Sho
                 drawLine(color, Offset(s * 0.42f, s * 0.3f), Offset(s * 0.42f, s * 0.54f), line * 0.8f, StrokeCap.Round)
             }
             Move.FIND_PERSON, Move.STAND_HERE, Move.RAISE_ARM, Move.LOWER_ARM, Move.BEND_ELBOW, Move.MOVE_LEG,
-            Move.WAIT_FOR_EYES, null -> {
+            Move.WAIT_FOR_EYES, Move.POSE, null -> {
                 drawCircle(color, s * 0.17f, Offset(s * 0.5f, s * 0.28f), style = stroke)
                 drawArc(color, 180f, 180f, false, Offset(s * 0.15f, s * 0.58f), Size(s * 0.7f, s * 0.7f), style = stroke)
             }

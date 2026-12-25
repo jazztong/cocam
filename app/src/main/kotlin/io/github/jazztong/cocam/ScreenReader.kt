@@ -1,5 +1,6 @@
 package io.github.jazztong.cocam
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -13,10 +14,12 @@ import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import androidx.core.graphics.get
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
+import io.github.jazztong.cocam.coach.Sunset
 import io.github.jazztong.cocam.coach.Viewfinder
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
@@ -31,6 +34,7 @@ data class ScreenAdvice(val advice: Advice, val rollDeg: Float, val area: Box, v
 
 /** Watches another camera app through a small live copy of the screen. */
 class ScreenReader(
+    context: Context,
     private val projection: MediaProjection,
     private val tilt: TiltSensor,
     lensMm: Float,
@@ -42,6 +46,15 @@ class ScreenReader(
 
     /** The part of the screen that the small sample picture hides, as fractions. */
     @Volatile var patch: Box? = null
+        set(value) {
+            val now = SystemClock.elapsedRealtime()
+            // It stays on the screen for a moment after it was moved or taken away.
+            field?.takeIf { it != value }?.let { old -> leaving = leaving.filter { it.second > now } + (old to now + LEAVING_MS) }
+            field = value
+        }
+
+    /** Where the sample picture was until just now, and until when to expect it there. */
+    @Volatile private var leaving = emptyList<Pair<Box, Long>>()
 
     private class Seen(val picture: Bitmap, val turn: Int, val timeMs: Long)
 
@@ -64,11 +77,21 @@ class ScreenReader(
 
     val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
+
+    /** Whether [zoom] was read from the camera app or chosen on the card, not just assumed. */
+    @Volatile var zoomKnown = false
+
+    /** Whether the camera's picture is on the screen now, with nothing like a menu over it. */
+    @Volatile var clear = false
+        private set
+
+    /** Set while something of the phone covers the camera, such as its quick settings. */
+    @Volatile var hidden = false
     @Volatile var displayRotation = 0
 
     private val thread = HandlerThread("screen-reader").apply { start() }
     private val handler = Handler(thread.looper)
-    private val detector = PersonDetector(Executor { handler.post(it) })
+    private val detector = PersonDetector(context, Executor { handler.post(it) })
 
     // Everything below is only touched on the thread above.
     private var viewfinder = Viewfinder()
@@ -163,7 +186,13 @@ class ScreenReader(
         val height = image.height
         val plane = image.planes[0]
         val luma = greenOf(plane.buffer, width, height, plane.rowStride, plane.pixelStride)
+        if (hidden) {
+            clear = false
+            onAdvice(null)
+            return
+        }
         val area = viewfinder.update(luma, width, height, covered)
+        clear = viewfinder.steady
         if (area == null) {
             lastSeen = null
             onAdvice(null)
@@ -178,25 +207,36 @@ class ScreenReader(
         val w = (area.width * width).roundToInt().coerceAtMost(width - left)
         val h = (area.height * height).roundToInt().coerceAtMost(height - top)
         val picture = crop(plane, height, left, top, w, h)
-        patch?.let { cover(picture, it, area) }
+        (leaving.filter { newestMs < it.second }.map { it.first } + listOfNotNull(patch)).forEach { cover(picture, it, area) }
         lastSeen = Seen(picture, turn, newestMs)
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
         )
+        val color = { x: Float, y: Float ->
+            val (atX, atY) = when (turn) {
+                90 -> y to 1 - x
+                180 -> 1 - x to 1 - y
+                270 -> 1 - y to x
+                else -> x to y
+            }
+            picture[(atX * w).toInt(), (atY * h).toInt()]
+        }
+        val sunset = Sunset.find(color)
         val tilted = tilt.read(held)
         val aspect = if (turn % 180 == 0) w.toFloat() / h else h.toFloat() / w
         val ratio = zoom
+        val known = zoomKnown
         val time = lastMs
 
         detecting = true
-        detector.detect(InputImage.fromBitmap(picture, turn)).addOnCompleteListener({ it.run() }) { task ->
+        detector.detect(InputImage.fromBitmap(picture, turn), color).addOnCompleteListener({ it.run() }) { task ->
             detecting = false
             if (closed) {
                 finish()
                 return@addOnCompleteListener
             }
             if (task.isSuccessful) {
-                val advice = guide.advise(task.result, brightness, tilted, time, aspect, ratio, MAX_ZOOM)
+                val advice = guide.advise(task.result, brightness, sunset, tilted, time, aspect, ratio, MAX_ZOOM, known)
                 onAdvice(ScreenAdvice(advice, tilted.rollDeg, area, turn))
             }
             analyzeNext()
@@ -241,6 +281,7 @@ class ScreenReader(
 
     private companion object {
         const val STRIP = 3
+        const val LEAVING_MS = 1000L
         const val LONG_SIDE = 1200
         const val MIN_INTERVAL_MS = 100L
         const val REPEAT_MS = 400L
