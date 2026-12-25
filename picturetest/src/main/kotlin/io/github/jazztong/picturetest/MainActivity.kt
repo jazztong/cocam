@@ -25,6 +25,15 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.min
 
+/** One way to draw the picture. The [name] keeps what the app remembers about it. */
+private enum class Try(val label: String, val setup: Setup, val steps: Int) {
+    MEDIUM("768 pixels, 2 steps", Setup(Chip.AI, 768), 2),
+    LARGE("1024 pixels, 2 steps", Setup(Chip.AI, 1024), 2),
+    MEDIUM_THOROUGH("768 pixels, 2 steps, prepared longer", Setup(Chip.AI, 768, thorough = true), 2),
+    GRAPHICS("Graphics chip, 768 pixels, 2 steps", Setup(Chip.GRAPHICS, 768), 2),
+    PROCESSOR("Processor, 768 pixels, 2 steps", Setup(Chip.PROCESSOR, 768), 2),
+}
+
 /** One screen: fetch the model, draw a person into a photo, and show how long it took. */
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -33,15 +42,14 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var before: ImageView
-    private lateinit var after: ImageView
+    private lateinit var pictures: LinearLayout
     private lateinit var wishes: RadioGroup
     private lateinit var start: Button
     private lateinit var choose: Button
-    private lateinit var others: Button
 
     private var photo: Bitmap? = null
-    private var painter: Pair<Chip, Painter>? = null
-    private var results = ""
+    private var painter: Pair<Setup, Painter>? = null
+    private val results = linkedMapOf<Try, String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +63,7 @@ class MainActivity : Activity() {
 
         status = text(17f).apply { id = R.id.status }
         before = image()
-        after = image()
+        pictures = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         wishes = RadioGroup(this)
         for (label in WISHES.keys) {
             wishes.addView(RadioButton(this).apply {
@@ -67,24 +75,18 @@ class MainActivity : Activity() {
         start = Button(this).apply {
             id = R.id.start
             text = "Start the test"
-            setOnClickListener { test(Chip.entries, untilOneWorks = true) }
+            setOnClickListener { test() }
         }
         choose = Button(this).apply {
             text = "Use my own photo"
             setOnClickListener { pickPhoto() }
         }
-        others = Button(this).apply {
-            text = "Try the other chips too"
-            visibility = View.GONE
-            setOnClickListener { test(Chip.entries - setOfNotNull(painter?.first), untilOneWorks = false) }
-        }
-
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(gap, gap, gap, gap)
             addView(text(24f).apply { text = "Co Cam picture test ${version()}" })
             addView(status)
-            listOf(start, others, after, wishes, choose, before).forEach(::addView)
+            listOf(start, pictures, wishes, choose, before).forEach(::addView)
             addView(text(13f).apply {
                 text = "Photos stay on this phone. The model is DreamLite by ByteDance, for non-commercial use only " +
                     "(CC BY-NC 4.0), in a version for phones by dror201031 on Hugging Face."
@@ -105,11 +107,13 @@ class MainActivity : Activity() {
             notes.edit().clear().putString(VERSION, version()).commit()
         }
         val closed = noteClosing()
+        for (way in Try.entries) notes.getString(RESULT + way.name, null)?.let { results[way] = it }
         status.text = buildString {
             if (files.ready) append("Ready. Tap Start the test.")
             else append("Tap Start the test. It downloads 0.8 GB once, so use Wi-Fi.")
             append(" It goes on when the screen is off, but don't swipe the app away.")
             closed?.let { append("\n\n$it") }
+            if (results.isNotEmpty()) append("\n\nLast time:\n\n${results.values.joinToString("\n")}")
         }
     }
 
@@ -134,26 +138,29 @@ class MainActivity : Activity() {
             if (again) putStringSet(CRASHED, crashed() + name)
         }.commit()
         val reason = exit?.let { "reason ${it.reason}, ${it.description}, ${it.rss / 1000} MB in use" }
-        return "The app closed while trying the ${Chip.valueOf(name).label}, after $parts prepared parts ($reason). " +
+        return "The app closed while trying \"${Try.valueOf(name).label}\", after $parts prepared parts ($reason). " +
             if (again) "It got no further than before, so the test now skips it." else "Start the test to go on from there."
     }
 
     private fun crashed(): Set<String> = notes.getStringSet(CRASHED, null).orEmpty()
 
-    private fun say(text: String) = runOnUiThread { status.text = if (results.isEmpty()) text else "$text\n\n$results" }
+    private fun say(text: String) {
+        val all = if (results.isEmpty()) text else "$text\n\n${results.values.joinToString("\n")}"
+        runOnUiThread { status.text = all }
+    }
 
     private fun busy(busy: Boolean) = runOnUiThread {
-        listOf(start, choose, others).forEach { it.isEnabled = !busy }
+        listOf(start, choose).forEach { it.isEnabled = !busy }
         for (i in 0 until wishes.childCount) wishes.getChildAt(i).isEnabled = !busy
         if (!busy) {
             start.text = if (painter != null) "Draw again" else "Try again"
-            others.visibility = if (painter != null) View.VISIBLE else View.GONE
         }
     }
 
-    private fun test(chips: List<Chip>, untilOneWorks: Boolean) {
+    private fun test() {
         val wish = WISHES.getValue(findViewById<RadioButton>(wishes.checkedRadioButtonId).text.toString())
-        results = ""
+        results.clear()
+        pictures.removeAllViews()
         busy(true)
         KeepRunning.start(this)
         worker.execute {
@@ -164,17 +171,16 @@ class MainActivity : Activity() {
                 }
                 val photo = photo ?: square(BitmapFactory.decodeFile(files.photo.path)).also { show(it, before) }
                 photo.also { this.photo = it }
-                // The chip that worked last time comes first, already warm.
-                val order = chips.sortedBy { it != painter?.first }.filter { it.name !in crashed() }
-                var worked = false
-                for (chip in order) {
-                    if (!draw(chip, photo, wish)) continue
-                    worked = true
-                    if (untilOneWorks) break
+                val (skipped, order) = Try.entries.partition { it.name in crashed() }
+                var worked = 0
+                for (way in order) {
+                    // The slower chips are only there for a phone whose AI chip does not work.
+                    if (way.setup.chip != Chip.AI && worked > 0) break
+                    if (draw(way, photo, wish)) worked++
                 }
-                val skipped = Chip.entries.filter { it.name in crashed() }
-                if (skipped.isNotEmpty()) results += "Skipped, because the app closed: ${skipped.joinToString { it.label }}\n"
-                say(if (worked) "Done. Please send me a screenshot of this." else "No picture yet. Please send me a screenshot of this.")
+                val note = skipped.filter { it.setup.chip == Chip.AI }.joinToString { it.label }
+                    .let { if (it.isEmpty()) "" else " Skipped, because the app closed: $it." }
+                say((if (worked > 0) "Done." else "No picture yet.") + " Please send me a screenshot of this.$note")
             } catch (e: Throwable) {
                 Log.e(TAG, "The test failed", e)
                 say("It stopped: ${e.message ?: e}. Tap the button to try again.")
@@ -185,38 +191,45 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Draws on [chip] and adds the times to the results. Returns whether it worked. */
-    private fun draw(chip: Chip, photo: Bitmap, wish: String): Boolean {
-        notes.edit().putString(TRYING, chip.name).commit()
-        val warm = painter?.first == chip
+    /** Draws in the given [way] and adds the times to the results. Returns whether it worked. */
+    private fun draw(way: Try, photo: Bitmap, wish: String): Boolean {
+        notes.edit().putString(TRYING, way.name).commit()
+        val tell = { text: String -> say("${way.label}\n$text") }
+        val warm = painter?.first == way.setup
         try {
             if (!warm) {
                 painter?.second?.close()
                 painter = null
-                painter = chip to Painter(this, files, chip, ::say)
+                painter = way.setup to Painter(this, files, way.setup, tell)
             }
             val used = painter!!.second
-            val drawing = used.draw(photo, wish, seed = System.nanoTime(), ::say)
-            show(drawing.picture, after)
-            results += buildString {
-                appendLine("%s: %.1f seconds for the picture".format(chip.label.replaceFirstChar(Char::uppercase), drawing.total))
-                drawing.seconds.forEach { (name, seconds) -> appendLine("  %s %.2f s".format(name, seconds)) }
-                if (!warm) appendLine("  preparing and loading before that %.0f s".format(used.prepareSeconds))
-                used.partSeconds().ifEmpty { null }?.let { appendLine("  parts prepared in ${it.joinToString()} s") }
+            // The same start for every way, so that the pictures can be compared.
+            val drawing = used.draw(photo, wish, way.steps, seed = 7, tell)
+            show(drawing.picture, way.label)
+            keep(way, buildString {
+                appendLine("%s: %.1f seconds".format(way.label, drawing.total))
+                appendLine("  " + drawing.seconds.joinToString { (name, seconds) -> "%s %.2f".format(name, seconds) })
+                appendLine("  pieces of a step " + drawing.pieceSeconds.joinToString(" ") { "%.2f".format(it) })
+                if (!warm) appendLine("  preparing and loading %.0f".format(used.prepareSeconds))
+                used.partSeconds().ifEmpty { null }?.let { appendLine("  parts prepared in ${it.joinToString(" ")}") }
                 used.shared.forEach { appendLine("  shared with the processor: $it") }
-                appendLine("  memory left ${memoryLeft()} MB")
-                appendLine("  ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SOC_MODEL}, test ${version()}")
-            }
+                appendLine("  memory left ${memoryLeft()} MB, ${Build.MODEL}, ${Build.SOC_MODEL}")
+            })
             return true
         } catch (e: Throwable) {
-            Log.e(TAG, "${chip.label} failed", e)
+            Log.e(TAG, "${way.label} failed", e)
             painter?.second?.close()
             painter = null
-            results += "${chip.label.replaceFirstChar(Char::uppercase)} did not work: ${e.message?.take(900) ?: e}\n"
+            keep(way, "${way.label} did not work: ${e.message?.take(900) ?: e}\n")
             return false
         } finally {
             notes.edit().remove(TRYING).commit()
         }
+    }
+
+    private fun keep(way: Try, result: String) {
+        results[way] = result
+        notes.edit().putString(RESULT + way.name, result).commit()
     }
 
     private fun version() = packageManager.getPackageInfo(packageName, 0).versionName
@@ -225,6 +238,14 @@ class MainActivity : Activity() {
         .also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.availMem / 1_000_000
 
     private fun show(picture: Bitmap, view: ImageView) = runOnUiThread { view.setImageBitmap(picture) }
+
+    private fun show(picture: Bitmap, label: String) = runOnUiThread {
+        pictures.addView(TextView(this).apply { text = label })
+        pictures.addView(ImageView(this).apply {
+            adjustViewBounds = true
+            setImageBitmap(picture)
+        })
+    }
 
     private fun pickPhoto() {
         val intent = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
@@ -258,6 +279,7 @@ class MainActivity : Activity() {
         const val TRYING = "trying"
         const val CRASHED = "crashed"
         const val VERSION = "version"
+        const val RESULT = "result_"
         const val PICK = 1
         val WISHES = mapOf(
             "A man on the right" to "man_right",
@@ -267,9 +289,11 @@ class MainActivity : Activity() {
     }
 }
 
-/** The middle of [photo], in the size that the model knows. */
+/** The middle of [photo], in the largest size that the model draws. */
 fun square(photo: Bitmap): Bitmap {
     val side = min(photo.width, photo.height)
     val middle = Bitmap.createBitmap(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side)
-    return Bitmap.createScaledBitmap(middle, Painter.SIZE, Painter.SIZE, true)
+    return Bitmap.createScaledBitmap(middle, LARGEST, LARGEST, true)
 }
+
+private const val LARGEST = 1024

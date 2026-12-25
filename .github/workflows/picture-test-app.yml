@@ -28,9 +28,11 @@ jobs:
           python-version: "3.12"
       - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
       - run: |
-          python trial/pieces.py 12 /tmp/pieces
-          mkdir out && mv /tmp/pieces/unet_[0-9]*.onnx out
-          ls -l out && test "$(du -sk out | cut -f1)" -lt 10000
+          for size in 768 1024; do
+            python trial/pieces.py $size /tmp/$size
+            mkdir -p out/$size && mv /tmp/$size/{unet_[0-9]*,encoder,decoder}.onnx out/$size
+          done
+          ls -lR out && test "$(du -sk out | cut -f1)" -lt 10000
       - uses: actions/upload-artifact@v7
         with:
           name: pieces

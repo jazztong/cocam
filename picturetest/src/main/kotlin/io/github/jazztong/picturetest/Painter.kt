@@ -25,14 +25,24 @@ enum class Chip(val label: String, val library: String?) {
     PROCESSOR("processor", null),
 }
 
-class Drawing(val picture: Bitmap, val seconds: List<Pair<String, Double>>) {
+/**
+ * How to load the model.
+ * @param size of the picture, which must be one that the pieces in the assets were made for
+ * @param thorough lets the AI chip's part take longer to prepare, which should make it draw faster
+ */
+data class Setup(val chip: Chip, val size: Int, val thorough: Boolean = false)
+
+class Drawing(val picture: Bitmap, val seconds: List<Pair<String, Double>>, val pieceSeconds: List<Double>) {
     val total = seconds.sumOf { it.second }
 }
 
 /** The model, loaded onto one chip. Loading takes long, so keep it for the next picture. */
 @SuppressLint("HalfFloat") // The buffers hold half floats as shorts, which is how the runtime wants them.
-class Painter(private val context: Context, files: ModelFiles, private val chip: Chip, say: (String) -> Unit) :
+class Painter(private val context: Context, files: ModelFiles, private val setup: Setup, say: (String) -> Unit) :
     AutoCloseable {
+    private val chip = setup.chip
+    private val size = setup.size
+    private val small = size / 8
     private val environment = OrtEnvironment.getEnvironment()
     private val compiled = compiled(context).apply { mkdirs() }
     private val sessions = mutableListOf<OrtSession>()
@@ -48,7 +58,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     init {
         val start = System.nanoTime()
         try {
-            val all = listOf(files.encoder) + pieces(files.unet.parentFile!!) + files.decoder
+            val all = pieces(files.unet.parentFile!!)
             if (chip == Chip.AI) {
                 // One piece at a time, because preparing takes several times the memory of the piece itself.
                 val parts = all.filterNot(::onProcessor)
@@ -75,25 +85,28 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         prepareSeconds = (System.nanoTime() - start) / 1e9
     }
 
-    /** The drawing model in pieces. They hold no weights but point into the downloaded file, so they must lie beside it. */
-    private fun pieces(folder: File): List<File> = context.assets.list("pieces")!!.sorted().map { name ->
-        File(folder, name).also { file ->
-            context.assets.open("pieces/$name").use { from -> file.outputStream().use(from::copyTo) }
+    /**
+     * The encoder, the drawing model in pieces and the decoder. They hold no weights but point into the downloaded
+     * files, so they must lie beside those.
+     */
+    private fun pieces(folder: File): List<File> {
+        val names = context.assets.list("pieces/$size")!!.sorted()
+        return (names.filter { "encoder" in it } + names.filter { "unet" in it } + names.filter { "decoder" in it }).map {
+            File(folder, "${size}_$it").also { file ->
+                context.assets.open("pieces/$size/$it").use { from -> file.outputStream().use(from::copyTo) }
+            }
         }
     }
 
-    /**
-     * Half precision, which is all that the AI chip has, spoils the piece that gets the wish and the time ready, and
-     * blurs what the encoder sees. Both are small enough for the processor.
-     */
-    private fun onProcessor(file: File) =
-        chip == Chip.PROCESSOR || "processor" in file.name || "encoder" in file.name
+    /** Half precision, which is all that the AI chip has, spoils the piece that gets the wish and the time ready. */
+    private fun onProcessor(file: File) = chip == Chip.PROCESSOR || "processor" in file.name
 
     /** How long the parts took to prepare, also in earlier starts of the app. */
     fun partSeconds(): List<String> =
-        compiled.listFiles { it -> it.name.endsWith(FINISHED) }!!.sortedBy { it.lastModified() }.map { it.readText() }
+        compiled.listFiles { it -> it.name.startsWith(prefix) && it.name.endsWith(FINISHED) }!!.sortedBy { it.lastModified() }.map { it.readText() }
 
-    private fun kept(file: File) = File(compiled, "${chip.name}_${file.name}")
+    private val prefix get() = "${chip.name}_${if (setup.thorough) "thorough" else "quick"}_${size}_"
+    private fun kept(file: File) = File(compiled, prefix + file.name)
     private fun finished(file: File) = File(compiled, "${kept(file).name}$FINISHED")
 
     /** Has the AI chip's version of [file] made and stored, so that it only has to be loaded from then on. */
@@ -154,9 +167,9 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
                 if (chip == Chip.AI) {
                     settings["htp_performance_mode"] = "burst"
                     settings["enable_htp_fp16_precision"] = "1"
-                    // Quick to prepare. Mode 2 takes several times as long, and "enable_htp_graph_splitting", which would
+                    // Mode 2 takes several times as long to prepare as mode 1, and "enable_htp_graph_splitting", which would
                     // be quicker still, crashes on the third piece.
-                    settings["htp_graph_finalization_optimization_mode"] = "1"
+                    settings["htp_graph_finalization_optimization_mode"] = if (setup.thorough) "2" else "1"
                 }
                 options.addExecutionProvider(listOf(qualcomm(folder, chip)), settings)
             }
@@ -186,8 +199,8 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         return checkNotNull(found()) { "Qualcomm's add-on finds no chip on this phone" }
     }
 
-    /** Draws [wish], one of the prepared ones, into the square [photo]. */
-    fun draw(photo: Bitmap, wish: String, seed: Long, say: (String) -> Unit): Drawing {
+    /** Draws [wish], one of the prepared ones, into the square [photo], in as many [steps]. */
+    fun draw(photo: Bitmap, wish: String, steps: Int, seed: Long, say: (String) -> Unit): Drawing {
         val seconds = mutableListOf<Pair<String, Double>>()
         fun <T> timed(name: String, work: () -> T): T {
             val start = System.nanoTime()
@@ -196,35 +209,40 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
 
         say("Looking at the photo")
         val scene = timed("look at the photo") {
-            run(encoder, mapOf("image" to tensor(pixels(photo), 1, 3, SIZE, SIZE)))
+            val fitting = Bitmap.createScaledBitmap(photo, size, size, true)
+            run(encoder, mapOf("image" to tensor(pixels(fitting), 1, 3, size, size)))
         }
         val random = Random(seed)
-        val drawn = FloatArray(4 * SMALL * SMALL) { random.nextGaussian().toFloat() }
+        val drawn = FloatArray(4 * small * small) { random.nextGaussian().toFloat() }
         val words = context.assets.open("wishes/$wish.f16").use { it.readBytes() }
         val count = words.size / 2 / WORD_SIZE
-        for (step in 0 until STEPS) {
-            say("Drawing, step ${step + 1} of $STEPS")
+        // How much noise is left before every step, from the original's schedule for 1024.
+        val sigmas = FloatArray(steps + 1) { (1 - it / steps.toFloat()).let { even -> STRETCH * even / (1 + (STRETCH - 1) * even) } }
+        val pieceSeconds = DoubleArray(unet.size)
+        for (step in 0 until steps) {
+            say("Drawing, step ${step + 1} of $steps")
             timed("step ${step + 1}") {
                 val change = runPieces(
                     mapOf(
-                        "sample" to tensor(sideBySide(drawn, scene), 1, 4, SMALL, 2 * SMALL),
-                        "timestep" to tensor(floatArrayOf(SIGMAS[step] * 1000), 1),
+                        "sample" to tensor(sideBySide(drawn, scene), 1, 4, small, 2 * small),
+                        "timestep" to tensor(floatArrayOf(sigmas[step] * 1000), 1),
                         "encoder_hidden_states" to tensor(1, WORDS, WORD_SIZE) { buffer ->
                             buffer.put(ByteBuffer.wrap(words).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer())
                         },
                         "encoder_attention_mask" to tensor(FloatArray(WORDS) { if (it < count) 1f else 0f }, 1, WORDS),
-                        "time_ids" to tensor(floatArrayOf(SIZE.toFloat(), SIZE.toFloat()), 1, 2),
+                        "time_ids" to tensor(floatArrayOf(size.toFloat(), size.toFloat()), 1, 2),
                     ),
+                    pieceSeconds,
                 )
-                val by = SIGMAS[step + 1] - SIGMAS[step]
-                for (row in 0 until 4 * SMALL) for (x in 0 until SMALL) {
-                    drawn[row * SMALL + x] += by * change[row * 2 * SMALL + x]
+                val by = sigmas[step + 1] - sigmas[step]
+                for (row in 0 until 4 * small) for (x in 0 until small) {
+                    drawn[row * small + x] += by * change[row * 2 * small + x]
                 }
             }
         }
         say("Finishing the picture")
-        val picture = timed("finish") { picture(run(decoder, mapOf("latent" to tensor(drawn, 1, 4, SMALL, SMALL)))) }
-        return Drawing(picture, seconds)
+        val picture = timed("finish") { picture(run(decoder, mapOf("latent" to tensor(drawn, 1, 4, small, small)))) }
+        return Drawing(picture, seconds, pieceSeconds.map { it / steps })
     }
 
     private fun run(session: OrtSession, inputs: Map<String, OnnxTensor>): FloatArray = try {
@@ -233,15 +251,17 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         inputs.values.forEach(OnnxTensor::close)
     }
 
-    /** Hands what one piece of the drawing model gives to the pieces after it. */
-    private fun runPieces(inputs: Map<String, OnnxTensor>): FloatArray {
+    /** Hands what one piece of the drawing model gives to the pieces after it, and adds to the [seconds] of each. */
+    private fun runPieces(inputs: Map<String, OnnxTensor>, seconds: DoubleArray): FloatArray {
         val known = inputs.toMutableMap()
         val results = mutableListOf<OrtSession.Result>()
         try {
-            for (piece in unet) {
+            unet.forEachIndexed { index, piece ->
+                val start = System.nanoTime()
                 val result = piece.run(known.filterKeys { it in piece.inputNames })
                 results += result
                 result.forEach { (name, value) -> known[name] = value as OnnxTensor }
+                seconds[index] += (System.nanoTime() - start) / 1e9
             }
             return floats(results.last()[0] as OnnxTensor)
         } finally {
@@ -269,27 +289,27 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
 
     /** The model sees the picture that it draws on the left, and the photo on the right. */
     private fun sideBySide(left: FloatArray, right: FloatArray) = FloatArray(2 * left.size).also {
-        for (row in 0 until 4 * SMALL) {
-            left.copyInto(it, row * 2 * SMALL, row * SMALL, (row + 1) * SMALL)
-            right.copyInto(it, row * 2 * SMALL + SMALL, row * SMALL, (row + 1) * SMALL)
+        for (row in 0 until 4 * small) {
+            left.copyInto(it, row * 2 * small, row * small, (row + 1) * small)
+            right.copyInto(it, row * 2 * small + small, row * small, (row + 1) * small)
         }
     }
 
     private fun pixels(photo: Bitmap): FloatArray {
-        val colors = IntArray(SIZE * SIZE).also { photo.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
-        return FloatArray(3 * SIZE * SIZE) {
-            val shift = 16 - 8 * (it / (SIZE * SIZE))
-            (colors[it % (SIZE * SIZE)] shr shift and 0xff) / 127.5f - 1
+        val colors = IntArray(size * size).also { photo.getPixels(it, 0, size, 0, 0, size, size) }
+        return FloatArray(3 * size * size) {
+            val shift = 16 - 8 * (it / (size * size))
+            (colors[it % (size * size)] shr shift and 0xff) / 127.5f - 1
         }
     }
 
     private fun picture(values: FloatArray): Bitmap {
-        val plane = SIZE * SIZE
+        val plane = size * size
         fun level(at: Int) = ((values[at] / 2 + 0.5f).coerceIn(0f, 1f) * 255).toInt()
         val colors = IntArray(plane) {
             (0xff shl 24) or (level(it) shl 16) or (level(plane + it) shl 8) or level(2 * plane + it)
         }
-        return Bitmap.createBitmap(colors, SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(colors, size, size, Bitmap.Config.ARGB_8888)
     }
 
     override fun close() {
@@ -298,7 +318,6 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     }
 
     companion object {
-        const val SIZE = 1024
         private const val TAG = "Painter"
         private const val QUALCOMM = "QNNExecutionProvider"
         private const val FINISHED = ".finished"
@@ -311,14 +330,12 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
 
         /** Another version of the app may cut the model differently. */
         fun forget(context: Context) = compiled(context).deleteRecursively()
-        private const val SMALL = SIZE / 8
-        private const val STEPS = 4
 
         /** The AI chip wants one fixed length, so shorter wishes are filled up and the rest is masked. */
         private const val WORDS = 64
         private const val WORD_SIZE = 2048
 
-        /** How much noise is left before every step, from the original's schedule for this size. */
-        private val SIGMAS = floatArrayOf(1.000000f, 0.904531f, 0.759511f, 0.512844f, 0f)
+        /** e to the power 1.15 */
+        private const val STRETCH = 3.158193f
     }
 }

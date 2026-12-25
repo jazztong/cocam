@@ -131,9 +131,11 @@ def square_groups(graph):
             shapes[name].dim.extend(onnx.TensorShapeProto.Dimension(dim_value=d) for d in shape)
 
 
-def fix_shapes(path):
+def fix_shapes(path, size):
     """The model without its weights, with everything that only depends on the shapes worked out."""
     proto = onnx.load(path)
+    if size != 1024:
+        resize(proto, size)
     light = without_weights(proto)
     del light.graph.value_info[:]
     given = {n for n in feed()}
@@ -159,7 +161,7 @@ def fix_shapes(path):
     options = ort.SessionOptions()
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     session = ort.InferenceSession("/tmp/probe.onnx", options, providers=["CPUExecutionProvider"])
-    values = dict(zip(constant, session.run(constant, feed())))
+    values = dict(zip(constant, session.run(constant, feed(size=size))))
     del session
     os.remove("/tmp/probe.onnx")
     print("worked out", len(values), "of", len(light.graph.node), "nodes; the largest",
@@ -189,9 +191,43 @@ def split_off_start(graph):
     return len(start)
 
 
-def cut(path, count, folder):
+def point_to(weight, file, offset, length):
+    """Leaves only where the numbers of [weight] are in the downloaded [file]."""
+    weight.data_location = TensorProto.EXTERNAL
+    for key, value in (("location", os.path.basename(file)), ("offset", offset), ("length", length)):
+        weight.external_data.add(key=key, value=str(value))
+
+
+def for_size(path, size, folder, name):
+    """One of the two small models that read and write pictures, for pictures of [size] and without its weights."""
+    proto = onnx.load(path)
     where = positions(path)
-    light = fix_shapes(path)
+    for value in [*proto.graph.input, *proto.graph.output]:
+        dims = value.type.tensor_type.shape.dim
+        side = size if dims[1].dim_value == 3 else size // 8
+        dims[2].dim_value = dims[3].dim_value = side
+    del proto.graph.value_info[:]
+    proto = onnx.shape_inference.infer_shapes(proto, strict_mode=True, data_prop=True)
+    for weight in proto.graph.initializer:
+        if weight.name in where and where[weight.name][1] > SMALL:
+            weight.ClearField("raw_data")
+            point_to(weight, path, *where[weight.name])
+    os.makedirs(folder, exist_ok=True)
+    file = os.path.join(folder, f"{name}.onnx")
+    onnx.save(proto, file)
+    beside(path, folder)
+    return file
+
+
+def beside(path, folder):
+    link = os.path.join(folder, os.path.basename(path))
+    if not os.path.exists(link):
+        os.link(os.path.realpath(path), link)
+
+
+def cut(path, count, folder, size=1024):
+    where = positions(path)
+    light = fix_shapes(path, size)
     graph = light.graph
     start = split_off_start(graph)
     given = set(feed())
@@ -247,9 +283,7 @@ def cut(path, count, folder):
                 source = small[name] if name in small else known[name].type.tensor_type
                 weight.data_type = source.data_type if name in small else source.elem_type
                 weight.dims.extend(source.dims if name in small else [d.dim_value for d in source.shape.dim])
-                weight.data_location = TensorProto.EXTERNAL
-                for key, value in (("location", os.path.basename(path)), ("offset", where[name][0]), ("length", where[name][1])):
-                    weight.external_data.add(key=key, value=str(value))
+                point_to(weight, path, *where[name])
                 weights.append(weight)
                 bytes_ += where[name][1]
             else:
@@ -265,11 +299,16 @@ def cut(path, count, folder):
         print(f"{os.path.basename(file)}: {len(nodes)} nodes, {bytes_ / 1e6:.0f} MB of weights, takes {len(inputs)}, "
               f"gives {[(v.name, [d.dim_value for d in v.type.tensor_type.shape.dim]) for v in outputs]}, "
               f"file {os.path.getsize(file) // 1000} kB", flush=True)
-    link = os.path.join(folder, os.path.basename(path))
-    if not os.path.exists(link):
-        os.link(os.path.realpath(path), link)
+    beside(path, folder)
     return files
 
 
+def everything(size, folder):
+    """All files that the app needs for pictures of [size], in the order in which they run."""
+    first = for_size(model("vae_encoder_fp16.onnx"), size, folder, "encoder")
+    last = for_size(model("vae_decoder_fp16.onnx"), size, folder, "decoder")
+    return [first, *cut(model(), {1024: 12, 768: 8}[size], folder, size), last]
+
+
 if __name__ == "__main__":
-    cut(model(), int(sys.argv[1]), sys.argv[2])
+    everything(int(sys.argv[1]), sys.argv[2])
