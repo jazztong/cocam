@@ -8,23 +8,29 @@ on:
     paths: ['trial/**']
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: local-pictures-trial-${{ github.sha }}
 
 jobs:
-  aichip:
+  pieces:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        work: ["12 11"]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
-      - run: python trial/aichip.py ${{ matrix.work }}
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
+      - run: python trial/pieces.py 1 /tmp/one && python trial/pieces.py 12 /tmp/twelve
+      # Without weights, so these may be passed on.
+      - name: Publish the pieces
+        run: |
+          mkdir out && cd out
+          for set in one twelve; do mkdir $set && cp /tmp/$set/unet_[0-9]*.onnx $set; done
+          test "$(du -sk . | cut -f1)" -lt 20000
+          git init -q -b pieces
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pieces of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/local-pictures-phone

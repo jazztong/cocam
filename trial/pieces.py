@@ -82,7 +82,7 @@ def without_weights(proto):
 
 
 def fix_shapes(path):
-    """The model without weights, with everything that only depends on the shapes worked out."""
+    """The model without its weights, with everything that only depends on the shapes worked out."""
     proto = onnx.load(path)
     light = without_weights(proto)
     del light.graph.value_info[:]
