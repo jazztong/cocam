@@ -73,7 +73,9 @@ jobs:
             ./gradlew :app:connectedControlDebugAndroidTest --stacktrace
       - name: Show failed tests
         if: failure()
-        run: grep -rh -A12 "<failure" app/build/outputs/androidTest-results/connected || true
+        run: |
+          grep -rh -A12 "<failure" app/build/outputs/androidTest-results/connected || true
+          grep -rhE "CoCam|AndroidRuntime|F DEBUG|F libc" --include='logcat*' app/build/outputs/androidTest-results/connected | tail -n 80 || true
       # The README shows the ones from master, so they always match the released app.
       - name: Publish screenshots
         if: always() && !github.event.pull_request.head.repo.fork
