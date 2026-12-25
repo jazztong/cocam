@@ -4,8 +4,8 @@ from huggingface_hub import hf_hub_download
 WORDS = 64
 
 
-def model():
-    return hf_hub_download("dror201031/DreamLite-mobile-ONNX-WebGPU", "unet_fp16.onnx",
+def model(name="unet_fp16.onnx"):
+    return hf_hub_download("dror201031/DreamLite-mobile-ONNX-WebGPU", name,
                            revision="0f70bf088c34483139b7d2ec59e0cb8447658e05")
 
 
@@ -28,3 +28,10 @@ def describe(values):
     values = values.astype(np.float32)
     return f"mean {values.mean():.4f} spread {values.std():.4f} broken {int((~np.isfinite(values)).sum())} " \
            f"some {np.round(values[0, 0, 5::40, 7::80].ravel(), 3).tolist()}"
+
+
+def picture():
+    """Something like a photo: a soft sky, a horizon and some fine structure."""
+    y, x = np.mgrid[0:1024, 0:1024] / 1024
+    layers = [np.where(y < .5, .7 - y * shade, .2 * shade + .2 * np.sin(90 * x * (1 + y)) * np.cos(70 * y)) for shade in (.3, .5, .9)]
+    return np.stack(layers)[None].astype(np.float16)

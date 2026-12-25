@@ -2,6 +2,7 @@
 and runs them in Qualcomm's simulator. The prepared files hold the weights, so they are thrown away with the machine."""
 import os
 import pickle
+import shutil
 import subprocess
 import sys
 import time
@@ -9,7 +10,7 @@ import time
 import numpy as np
 import onnxruntime as ort
 
-from common import describe, feed, model
+from common import describe, feed, model, picture
 from pieces import PROCESSOR, cut
 
 
@@ -26,8 +27,12 @@ def closeness(a, b):
 
 if not sys.argv[1].endswith(".onnx"):  # How many pieces, and which one to simulate if any.
     folder = "/tmp/pieces"
-    files = cut(model(), int(sys.argv[1]), folder)
-    known = feed()
+    if sys.argv[1] == "vae":
+        files = [shutil.copy(model(f"vae_{half}_fp16.onnx"), f"/tmp/{half}.onnx") for half in ("encoder", "decoder")]
+        known = {"image": picture()}
+    else:
+        files = cut(model(), int(sys.argv[1]), folder)
+        known = feed()
     options = ort.SessionOptions()
     options.log_severity_level = 3
     for number, file in enumerate(files):
@@ -35,6 +40,7 @@ if not sys.argv[1].endswith(".onnx"):  # How many pieces, and which one to simul
         inputs = {i.name: known[i.name] for i in session.get_inputs()}
         outputs = dict(zip([o.name for o in session.get_outputs()], session.run(None, inputs)))
         known.update(outputs)
+        known["latent"] = list(outputs.values())[0]
         with open(f"{file}.values", "wb") as values:
             pickle.dump((inputs, outputs), values)
     print("all pieces on the processor", describe(list(outputs.values())[0]), flush=True)
