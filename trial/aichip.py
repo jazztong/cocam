@@ -1,4 +1,4 @@
-"""Prepares the pieces for the phone's AI chip (Snapdragon 8 Elite) on this machine, to see how much memory that takes,
+"""Prepares the model in pieces for the phone's AI chip (Snapdragon 8 Elite) on this machine, to see how much memory that takes,
 and runs them in Qualcomm's simulator. The prepared files hold the weights, so they are thrown away with the machine."""
 import os
 import pickle
