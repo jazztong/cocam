@@ -53,7 +53,11 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
                 // One piece at a time, because preparing takes several times the memory of the piece itself.
                 val parts = all.filterNot(::onProcessor)
                 parts.forEachIndexed { index, file ->
-                    say("Preparing the ${chip.label}, part ${index + 1} of ${parts.size}. This happens once.")
+                    val before = partSeconds()
+                    say(
+                        "Preparing the ${chip.label}, part ${index + 1} of ${parts.size}. This happens once." +
+                            if (before.isEmpty()) "" else "\nSeconds for the parts so far: ${before.joinToString()}",
+                    )
                     prepare(file)
                 }
             }
@@ -85,6 +89,10 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     private fun onProcessor(file: File) =
         chip == Chip.PROCESSOR || "processor" in file.name || "encoder" in file.name
 
+    /** How long the parts took to prepare, also in earlier starts of the app. */
+    fun partSeconds(): List<String> =
+        compiled.listFiles { it -> it.name.endsWith(FINISHED) }!!.sortedBy { it.lastModified() }.map { it.readText() }
+
     private fun kept(file: File) = File(compiled, "${chip.name}_${file.name}")
     private fun finished(file: File) = File(compiled, "${kept(file).name}$FINISHED")
 
@@ -93,6 +101,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         if (finished(file).exists()) return
         val kept = kept(file)
         clear(kept)
+        val start = System.nanoTime()
         try {
             session(file, whole = true, kept).close()
         } catch (e: Exception) {
@@ -102,7 +111,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
             session(file, whole = false, kept).close()
         }
         // Without this file the chip took nothing of the piece, and it is opened as it came.
-        if (kept.exists()) finished(file).createNewFile()
+        if (kept.exists()) finished(file).writeText("${(System.nanoTime() - start) / 1_000_000_000}")
     }
 
     private fun open(file: File): OrtSession {
@@ -145,7 +154,9 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
                 if (chip == Chip.AI) {
                     settings["htp_performance_mode"] = "burst"
                     settings["enable_htp_fp16_precision"] = "1"
-                    settings["htp_graph_finalization_optimization_mode"] = "2"
+                    // Quick to prepare. Both together take a fifth of the time that mode 2 alone needs.
+                    settings["htp_graph_finalization_optimization_mode"] = "1"
+                    settings["enable_htp_graph_splitting"] = "1"
                 }
                 options.addExecutionProvider(listOf(qualcomm(folder, chip)), settings)
             }

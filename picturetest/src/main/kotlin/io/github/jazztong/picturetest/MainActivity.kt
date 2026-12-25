@@ -2,6 +2,7 @@ package io.github.jazztong.picturetest
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -107,7 +108,7 @@ class MainActivity : Activity() {
         status.text = buildString {
             if (files.ready) append("Ready. Tap Start the test.")
             else append("Tap Start the test. It downloads 0.8 GB once, so use Wi-Fi.")
-            append(" Keep this screen open until it is done.")
+            append(" It goes on when the screen is off, but don't swipe the app away.")
             closed?.let { append("\n\n$it") }
         }
     }
@@ -119,13 +120,20 @@ class MainActivity : Activity() {
     private fun noteClosing(): String? {
         val name = notes.getString(TRYING, null) ?: return null
         val parts = Painter.preparedParts(this)
-        val again = notes.getInt(name, -1) == parts
-        notes.edit().remove(TRYING).putInt(name, parts).apply {
+        val exit = getSystemService(ActivityManager::class.java)
+            .getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
+        // When the phone tidies up or the app is swiped away, that says nothing about the chip.
+        val chipToBlame = exit == null || exit.reason in setOf(
+            ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR,
+            ApplicationExitInfo.REASON_LOW_MEMORY, ApplicationExitInfo.REASON_SIGNALED,
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
+        )
+        val again = chipToBlame && notes.getInt(name, -1) == parts
+        notes.edit().remove(TRYING).apply {
+            if (chipToBlame) putInt(name, parts)
             if (again) putStringSet(CRASHED, crashed() + name)
         }.commit()
-        val reason = getSystemService(ActivityManager::class.java)
-            .getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
-            ?.let { "reason ${it.reason}, ${it.description}, ${it.rss / 1000} MB in use" }
+        val reason = exit?.let { "reason ${it.reason}, ${it.description}, ${it.rss / 1000} MB in use" }
         return "The app closed while trying the ${Chip.valueOf(name).label}, after $parts prepared parts ($reason). " +
             if (again) "It got no further than before, so the test now skips it." else "Start the test to go on from there."
     }
@@ -147,6 +155,7 @@ class MainActivity : Activity() {
         val wish = WISHES.getValue(findViewById<RadioButton>(wishes.checkedRadioButtonId).text.toString())
         results = ""
         busy(true)
+        KeepRunning.start(this)
         worker.execute {
             try {
                 if (!files.ready) {
@@ -170,6 +179,7 @@ class MainActivity : Activity() {
                 Log.e(TAG, "The test failed", e)
                 say("It stopped: ${e.message ?: e}. Tap the button to try again.")
             } finally {
+                KeepRunning.stop(this)
                 busy(false)
             }
         }
@@ -191,7 +201,8 @@ class MainActivity : Activity() {
             results += buildString {
                 appendLine("%s: %.1f seconds for the picture".format(chip.label.replaceFirstChar(Char::uppercase), drawing.total))
                 drawing.seconds.forEach { (name, seconds) -> appendLine("  %s %.2f s".format(name, seconds)) }
-                if (!warm) appendLine("  preparing before that %.0f s".format(used.prepareSeconds))
+                if (!warm) appendLine("  preparing and loading before that %.0f s".format(used.prepareSeconds))
+                used.partSeconds().ifEmpty { null }?.let { appendLine("  parts prepared in ${it.joinToString()} s") }
                 used.shared.forEach { appendLine("  shared with the processor: $it") }
                 appendLine("  memory left ${memoryLeft()} MB")
                 appendLine("  ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SOC_MODEL}, test ${version()}")
