@@ -21,16 +21,17 @@ jobs:
       fail-fast: false
       matrix:
         scene: [beach, sunset, bay]
+        sizes: ["1024", "768", "640 512"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub pillow
-      - run: python trial/sizes.py ${{ matrix.scene }}
+      - run: python trial/sizes.py ${{ matrix.scene }} ${{ matrix.sizes }}
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.scene }}
+          name: ${{ matrix.scene }} ${{ matrix.sizes }}
           path: trial/out
 
   publish:

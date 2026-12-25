@@ -9,6 +9,7 @@ import onnxruntime as ort
 from PIL import Image
 
 from common import WORDS, feed, model
+from pieces import resize
 from samples import photo
 
 SCENES = {
@@ -33,6 +34,8 @@ WAYS = {
 def resized(name, size, scale):
     """The model for another picture size. Shapes inside follow from the shapes that go in, if it was exported well."""
     proto = onnx.load(model(name))
+    if name.startswith("unet"):
+        resize(proto, size)
     for value in [*proto.graph.input, *proto.graph.output]:
         dims = value.type.tensor_type.shape.dim
         if len(dims) == 4:
@@ -48,10 +51,12 @@ def resized(name, size, scale):
 
 
 scene = sys.argv[1]
+WAYS = {name: way for name, way in WAYS.items() if str(way[0]) in sys.argv[2:]}
 file, wish = SCENES[scene]
 out = pathlib.Path("trial/out")
 out.mkdir(exist_ok=True)
 sessions = {}
+largest = photo(file, 1024)
 for way, (size, steps, stretch, told) in WAYS.items():
     try:
         if size not in sessions:
@@ -62,7 +67,7 @@ for way, (size, steps, stretch, told) in WAYS.items():
                 resized("vae_decoder_fp16.onnx", size, lambda n: 8 if n == "latent" else 1),
             ]
         unet, encoder, decoder = sessions[size]
-        before = photo(file, size)
+        before = largest.resize((size, size), Image.LANCZOS)
         if size == 1024:
             before.save(out / f"{scene}_0.jpg", quality=88)
         pixels = np.asarray(before, np.float32).transpose(2, 0, 1)[None] / 127.5 - 1

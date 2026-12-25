@@ -81,6 +81,36 @@ def without_weights(proto):
     return light
 
 
+def resize(proto, size):
+    """Makes the drawing model take pictures of another [size]. It was exported for 1024, with that written into it."""
+    small = size // 8
+    values = {w.name: w for w in proto.graph.initializer if w.data_type == TensorProto.INT64}
+    for node in proto.graph.node:
+        if node.op_type == "Constant" and node.attribute[0].t.data_type == TensorProto.INT64:
+            values[node.output[0]] = node.attribute[0].t
+    for value in [*proto.graph.input, *proto.graph.output]:
+        dims = value.type.tensor_type.shape.dim
+        if len(dims) == 4:
+            dims[2].dim_value, dims[3].dim_value = small, 2 * small
+    del proto.graph.value_info[:]
+    for node in proto.graph.node:
+        if node.op_type != "Reshape" or node.input[1] not in values:
+            continue
+        shape = numpy_helper.to_array(values[node.input[1]]).tolist()
+        # High and wide, at one of the three sizes inside the model, or both in one number.
+        pairs = {(side, 2 * side): (side * small // 128, side * small // 64) for side in (128, 64, 32)}
+        if len(shape) == 4 and tuple(shape[2:]) in pairs:
+            shape[2:] = pairs[tuple(shape[2:])]
+        elif len(shape) == 4 and tuple(shape[1:3]) in pairs:
+            shape[1:3] = pairs[tuple(shape[1:3])]
+        elif len(shape) == 3 and shape[1] in (32768, 8192, 2048):
+            shape[1] = shape[1] * small * small // 128 ** 2
+        else:
+            continue
+        node.input[1] = node.name + "/resized"
+        proto.graph.initializer.append(numpy_helper.from_array(np.array(shape, np.int64), node.name + "/resized"))
+
+
 def square_groups(graph):
     """Group normalisation comes as one row of half a million numbers per group, which the AI chip's compiler needs very
     long to cut up. The same numbers as a picture give the same result and compile several times as fast."""
