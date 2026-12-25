@@ -69,7 +69,8 @@ options.add_provider_for_devices(devices[:1], {
     "soc_model": "69",
     "htp_arch": "79",
     "enable_htp_fp16_precision": "1",
-    "htp_graph_finalization_optimization_mode": os.environ.get("MODE", "2"),
+    "htp_graph_finalization_optimization_mode": os.environ.get("MODE", "1"),
+    "enable_htp_graph_splitting": "1",
 })
 options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
 if work == "prepare":

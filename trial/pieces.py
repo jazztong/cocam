@@ -81,6 +81,26 @@ def without_weights(proto):
     return light
 
 
+def square_groups(graph):
+    """Group normalisation comes as one row of half a million numbers per group, which the AI chip's compiler needs very
+    long to cut up. The same numbers as a picture give the same result and compile several times as fast."""
+    shapes = {v.name: v.type.tensor_type.shape for v in [*graph.input, *graph.value_info, *graph.output]}
+    made = {o: n for n in graph.node for o in n.output}
+    for node in graph.node:
+        if node.op_type != "InstanceNormalization":
+            continue
+        reshape = made[node.input[0]]
+        assert reshape.op_type == "Reshape"
+        one, channels, height, width = (d.dim_value for d in shapes[reshape.input[0]].dim)
+        groups = shapes[node.input[0]].dim[1].dim_value
+        shape = [one, groups, channels // groups * height, width]
+        reshape.input[1] = node.name + "/shape"
+        graph.initializer.append(numpy_helper.from_array(np.array(shape, np.int64), node.name + "/shape"))
+        for name in (node.input[0], node.output[0]):
+            del shapes[name].dim[:]
+            shapes[name].dim.extend(onnx.TensorShapeProto.Dimension(dim_value=d) for d in shape)
+
+
 def fix_shapes(path):
     """The model without its weights, with everything that only depends on the shapes worked out."""
     proto = onnx.load(path)
@@ -118,7 +138,9 @@ def fix_shapes(path):
     del light.graph.node[:]
     light.graph.node.extend(nodes)
     light.graph.initializer.extend(numpy_helper.from_array(np.asarray(v), n) for n, v in values.items())
-    return onnx.shape_inference.infer_shapes(light, strict_mode=True, data_prop=True)
+    light = onnx.shape_inference.infer_shapes(light, strict_mode=True, data_prop=True)
+    square_groups(light.graph)
+    return light
 
 
 def split_off_start(graph):
