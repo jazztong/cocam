@@ -10,7 +10,6 @@ import io.github.jazztong.cocam.coach.Coach
 import io.github.jazztong.cocam.coach.Someone
 import io.github.jazztong.cocam.coach.Stance
 import java.io.Closeable
-import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -58,7 +57,7 @@ class StanceFinder : Closeable {
             color(x, y) or (0xFF shl 24)
         }
         val image = InputImage.fromBitmap(Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888), 0)
-        val pose = Tasks.await(poses.process(image), 5, TimeUnit.SECONDS)
+        val pose = Tasks.await(poses.process(image))
         return pose.toBody(width.toFloat(), height.toFloat())?.let { Coach.stanceOf(it, width.toFloat() / height) }
     }
 

@@ -74,7 +74,10 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         if (place != null) lastPlaceMs = now
         val all = if (now - lastEveryoneMs >= EVERYONE_INTERVAL_MS) {
             finder.onSuccessTask(finderThread) {
-                Tasks.forResult(withStances(it.find(width / height, color), width / height, now, color))
+                val people = it.find(width / height, color)
+                // ML Kit writes its model to the same file for every detector of bodies, so a second one must not open
+                // while this one opens or works.
+                Tasks.whenAllComplete(pose).continueWith(finderThread) { withStances(people, width / height, now, color) }
             }
         } else null
         if (all != null) lastEveryoneMs = now
