@@ -132,6 +132,9 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     private fun session(file: File, whole: Boolean, prepared: File? = null): OrtSession =
         OrtSession.SessionOptions().use { options ->
             options.setSymbolicDimensionValue("seq_len", WORDS.toLong())
+            // Otherwise every piece keeps the memory that it once needed.
+            options.setCPUArenaAllocator(false)
+            options.setMemoryPatternOptimization(false)
             if (chip.library != null && !onProcessor(file)) {
                 val folder = context.applicationInfo.nativeLibraryDir
                 val settings = mutableMapOf("backend_path" to "$folder/${chip.library}")
