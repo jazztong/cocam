@@ -14,6 +14,7 @@ from onnx import TensorProto, helper, numpy_helper
 
 from common import WORDS, feed, model
 
+PROCESSOR = "_processor"  # In the name of a piece that must not go to the AI chip.
 SMALL = 64  # Bytes. Settings such as exponents and shapes are this small, weights are not.
 
 
@@ -120,10 +121,27 @@ def fix_shapes(path):
     return onnx.shape_inference.infer_shapes(light, strict_mode=True, data_prop=True)
 
 
+def split_off_start(graph):
+    """Puts what gets the wish and the time ready first. The AI chip gets that part wrong, because it computes in half
+    precision, so it stays on the processor, which does it in no time. Returns how many nodes that is."""
+    depends = {"sample"}
+    start, rest = [], []
+    for node in graph.node:
+        if any(i in depends for i in node.input) or "_block" in node.name:
+            depends.update(node.output)
+            rest.append(node)
+        else:
+            start.append(node)
+    del graph.node[:]
+    graph.node.extend(start + rest)
+    return len(start)
+
+
 def cut(path, count, folder):
     where = positions(path)
     light = fix_shapes(path)
     graph = light.graph
+    start = split_off_start(graph)
     given = set(feed())
     known = {v.name: v for v in [*graph.input, *graph.value_info, *graph.output]}
     small = {w.name: w for w in graph.initializer}
@@ -148,9 +166,11 @@ def cut(path, count, folder):
                 seen.add(name)
                 done += where[name][1]
         live.update(o for o in node.output if o)
-    cuts = [0]
+    cuts = [0, start]
+    first = before[start]
     for piece in range(1, count):
-        around = bisect.bisect_left(before, done * (piece - .3) / count), bisect.bisect_right(before, done * (piece + .3) / count)
+        around = [cut_at(before, first + (done - first) * (piece + side) / count)
+                  for cut_at, side in ((bisect.bisect_left, -.3), (bisect.bisect_right, .3))]
         options = [i for i in range(max(around[0], cuts[-1] + 1), around[1]) if np.isfinite(handed[i])]
         if options:
             cuts.append(min(options, key=lambda i: handed[i]))
@@ -183,7 +203,7 @@ def cut(path, count, folder):
             helper.make_graph(nodes, f"piece{number}", inputs, outputs, weights,
                               value_info=[known[o] for o in made if o in known and o not in {v.name for v in outputs}]),
             opset_imports=light.opset_import, ir_version=light.ir_version)
-        file = os.path.join(folder, f"unet_{number:02}.onnx")
+        file = os.path.join(folder, f"unet_{number:02}{PROCESSOR if number == 0 else ''}.onnx")
         onnx.save(piece, file)
         files.append(file)
         print(f"{os.path.basename(file)}: {len(nodes)} nodes, {bytes_ / 1e6:.0f} MB of weights, takes {len(inputs)}, "

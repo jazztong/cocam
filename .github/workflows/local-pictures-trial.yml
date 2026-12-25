@@ -20,14 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        work: ["6", "12", "24"]
-        mode: ["1", "2"]
+        work: ["12 0", "12 1", "12 3", "12 11"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
-      - env:
-          MODE: ${{ matrix.mode }}
-        run: python trial/aichip.py ${{ matrix.work }}
+      - run: python trial/aichip.py ${{ matrix.work }}

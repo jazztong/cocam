@@ -10,7 +10,7 @@ import numpy as np
 import onnxruntime as ort
 
 from common import describe, feed, model
-from pieces import cut
+from pieces import PROCESSOR, cut
 
 
 def most_memory():
@@ -38,6 +38,7 @@ if not sys.argv[1].endswith(".onnx"):  # How many pieces, and which one to simul
         with open(f"{file}.values", "wb") as values:
             pickle.dump((inputs, outputs), values)
     print("all pieces on the processor", describe(list(outputs.values())[0]), flush=True)
+    files = [file for file in files if PROCESSOR not in file]
     works = [(file, "prepare") for file in files]
     if len(sys.argv) == 3:
         works = [(files[int(sys.argv[2])], work) for work in ("prepare", "run")]
