@@ -152,19 +152,23 @@ def cut(path, count, folder):
     result = [o.name for o in graph.output]
     for name in result:
         last[name] = len(graph.node)
-    # How many weights come before every node, and what would have to be handed over there.
+    def size_of(name):
+        return int(np.prod([d.dim_value for d in known[name].type.tensor_type.shape.dim])) if name in known else 0
+
+    # How much every node adds to a piece, in weights and in the large pictures at both ends of the model, and what would have to be handed over there.
     done, seen, before = 0, set(), []
     live, handed = set(), []
     for index, node in enumerate(graph.node):
         before.append(done)
         live = {n for n in live if last.get(n, -1) >= index}
         types = {known[n].type.tensor_type.elem_type for n in live}
-        size = sum(np.prod([d.dim_value for d in known[n].type.tensor_type.shape.dim]) for n in live)
+        size = sum(size_of(n) for n in live)
         handed.append(size if types <= {TensorProto.FLOAT16} else np.inf)
         for name in node.input:
             if name in where and name not in seen:
                 seen.add(name)
                 done += where[name][1]
+        done += sum(size_of(o) for o in node.output) // 8
         live.update(o for o in node.output if o)
     cuts = [0, start]
     first = before[start]

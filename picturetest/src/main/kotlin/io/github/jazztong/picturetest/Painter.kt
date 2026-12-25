@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtEpDevice
+import ai.onnxruntime.OrtHardwareDevice.OrtHardwareDeviceType
 import ai.onnxruntime.OrtSession
 import android.annotation.SuppressLint
 import android.content.Context
@@ -47,11 +48,11 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     init {
         val start = System.nanoTime()
         try {
-            val pieces = if (chip == Chip.PROCESSOR) listOf(files.unet) else pieces(files.unet.parentFile!!)
-            val all = listOf(files.encoder) + pieces + files.decoder
+            val all = listOf(files.encoder) + pieces(files.unet.parentFile!!) + files.decoder
             if (chip == Chip.AI) {
                 // One piece at a time, because preparing takes several times the memory of the piece itself.
                 all.forEachIndexed { index, file ->
+                    if (onProcessor(file)) return@forEachIndexed
                     say("Preparing the ${chip.label}, part ${index + 1} of ${all.size}. This happens once.")
                     prepare(file)
                 }
@@ -77,6 +78,9 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
         }
     }
 
+    /** Half precision, which is all that the AI chip has, spoils the piece that gets the wish and the time ready. */
+    private fun onProcessor(file: File) = chip == Chip.PROCESSOR || "processor" in file.name
+
     private fun kept(file: File) = File(compiled, "${chip.name}_${file.name}")
     private fun finished(file: File) = File(compiled, "${kept(file).name}$FINISHED")
 
@@ -98,7 +102,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     }
 
     private fun open(file: File): OrtSession {
-        if (chip == Chip.PROCESSOR) return keep(session(file, whole = false))
+        if (onProcessor(file)) return keep(session(file, whole = false))
         if (finished(file).exists()) {
             try {
                 return keep(session(kept(file), whole = false))
@@ -128,7 +132,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
     private fun session(file: File, whole: Boolean, prepared: File? = null): OrtSession =
         OrtSession.SessionOptions().use { options ->
             options.setSymbolicDimensionValue("seq_len", WORDS.toLong())
-            if (chip.library != null) {
+            if (chip.library != null && !onProcessor(file)) {
                 val folder = context.applicationInfo.nativeLibraryDir
                 val settings = mutableMapOf("backend_path" to "$folder/${chip.library}")
                 if (chip == Chip.AI) {
@@ -136,7 +140,7 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
                     settings["enable_htp_fp16_precision"] = "1"
                     settings["htp_graph_finalization_optimization_mode"] = "2"
                 }
-                options.addExecutionProvider(listOf(qualcomm(folder)), settings)
+                options.addExecutionProvider(listOf(qualcomm(folder, chip)), settings)
             }
             // The processor has no half precision version of what this makes, and then refuses the model.
             options.addConfigEntry("optimization.disable_specified_optimizers", GELU)
@@ -149,9 +153,12 @@ class Painter(private val context: Context, files: ModelFiles, private val chip:
             environment.createSession(file.path, options)
         }
 
-    /** Loads Qualcomm's add-on once. The setting "backend_path" picks the chip, so any of its devices will do. */
-    private fun qualcomm(folder: String): OrtEpDevice {
-        fun found() = environment.epDevices.firstOrNull { it.epName == QUALCOMM }
+    /** Loads Qualcomm's add-on once. The setting "backend_path" picks the chip, so its other devices will do too. */
+    private fun qualcomm(folder: String, chip: Chip): OrtEpDevice {
+        val wanted = if (chip == Chip.AI) OrtHardwareDeviceType.NPU else OrtHardwareDeviceType.GPU
+        // A device that only pretends to be there can prepare a model but not run it.
+        fun found() = environment.epDevices.filter { it.epName == QUALCOMM && it.device.metadata["is_virtual"] != "1" }
+            .sortedBy { it.device.type != wanted }.firstOrNull()
         found()?.let { return it }
         // Where the AI chip finds its own part of the program.
         Os.setenv("ADSP_LIBRARY_PATH", folder, true)

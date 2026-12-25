@@ -4,7 +4,7 @@ name: Picture test app
 on:
   push:
     branches: [local-pictures-trial]
-    paths: ['picturetest/**', '.github/workflows/picture-test-app.yml']
+    paths: ['picturetest/**', 'trial/pieces.py', '.github/workflows/picture-test-app.yml']
 
 permissions:
   contents: write
@@ -17,11 +17,35 @@ env:
   VERSION: 0.1.${{ github.run_number }}
 
 jobs:
+  # Cuts the drawing model for the AI chip. The pieces hold no weights, only where those are in the downloaded file.
+  pieces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub
+      - run: |
+          python trial/pieces.py 12 /tmp/pieces
+          mkdir out && mv /tmp/pieces/unet_[0-9]*.onnx out
+          ls -l out && test "$(du -sk out | cut -f1)" -lt 10000
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pieces
+          path: out
+
   build:
+    needs: pieces
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pieces
+          path: picturetest/src/main/assets/pieces
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -37,10 +61,15 @@ jobs:
           path: picture-test-*.apk
 
   picture:
+    needs: pieces
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pieces
+          path: picturetest/src/main/assets/pieces
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -58,10 +87,15 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/picture-test-drawn
 
   emulator:
+    needs: pieces
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pieces
+          path: picturetest/src/main/assets/pieces
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
