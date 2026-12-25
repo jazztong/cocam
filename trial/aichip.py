@@ -2,7 +2,6 @@
 and runs them in Qualcomm's simulator. The prepared files hold the weights, so they are thrown away with the machine."""
 import os
 import pickle
-import resource
 import subprocess
 import sys
 import time
@@ -12,6 +11,12 @@ import onnxruntime as ort
 
 from common import describe, feed, model
 from pieces import cut
+
+
+def most_memory():
+    """In GB, of this program alone. The usual getrusage starts from the most that the program before it needed."""
+    with open("/proc/self/status") as status:
+        return next(int(line.split()[1]) for line in status if line.startswith("VmHWM")) / 1e6
 
 
 def closeness(a, b):
@@ -75,6 +80,6 @@ try:
         start = time.time()
         found = session.run(list(outputs), inputs)
         took += f", simulated in {time.time() - start:.0f}s: " + "; ".join(closeness(a, b) for a, b in zip(found, outputs.values()))
-    print("RESULT", name, work, took, f"most memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.2f} GB", flush=True)
+    print("RESULT", name, work, took, f"most memory {most_memory():.2f} GB", flush=True)
 except Exception as e:
     print("RESULT", name, work, "failed", str(e)[:800].replace("\n", " "), flush=True)

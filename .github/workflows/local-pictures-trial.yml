@@ -11,8 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: local-pictures-trial
-  cancel-in-progress: true
+  group: local-pictures-trial-${{ github.sha }}
 
 jobs:
   aichip:
@@ -21,41 +20,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        work: ["6", "12", "24", "12 0", "12 6", "12 11"]
+        work: ["6", "12", "24"]
+        mode: ["1", "2"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
-      - run: python trial/aichip.py ${{ matrix.work }}
-
-  ranges:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
-      - run: python trial/ranges.py
-
-  pieces:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: pip install -q onnxruntime==1.28.0 onnx huggingface_hub onnxruntime-qnn==2.9.0
-      - run: |
-          for count in 6 12 24; do python trial/pieces.py $count /tmp/$count; done
-          rm /tmp/*/unet_fp16.onnx
-          mkdir out && mv /tmp/6 /tmp/12 /tmp/24 out
-      # Without weights, so these may be passed on.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pieces
-          path: out
+      - env:
+          MODE: ${{ matrix.mode }}
+        run: python trial/aichip.py ${{ matrix.work }}
