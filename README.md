@@ -44,6 +44,8 @@ With nobody in view, it frames the place itself: level, with the horizon on a th
 
 Someone who sits, crouches or sits on the ground is recognised by their legs. They are framed down to the feet, or from head to waist when a table hides them, taken from the height of their chest. The pose is one that they can take right there, such as "Ask them to sit on the front edge, back straight" or "Ask them to put one knee up and rest an arm on it", and it is shown beside the instruction, not drawn over them. Someone who leans is left leaning, with poses for that under "Next pose". When a child stands beside an adult, the app asks the adult to go down and the photographer too.
 
+Everyone who belongs to the picture is found, also from behind, half hidden or beside an adult, and the box shows the framing that fits all of them. Passers-by do not count. When a small group turns away, the app asks you to walk around until their faces show.
+
 Someone who looks away from the camera, busy with something, is left as they are, with more space on the side they look to. When they sit, they are asked to sit up and look towards the light.
 
 Two or more faces of similar size are framed as a group. The shot type, "Voice" and "Auto shutter" are under "More". "Voice" reads the instructions aloud. "Auto shutter" takes the photo once everything is green.
@@ -103,4 +105,4 @@ The test photo is NASA's portrait of Eileen Collins, in the public domain.
 
 ## Licence
 
-[MIT](LICENSE). Codex, inside the APK, is by OpenAI under the [Apache License 2.0](app/src/main/assets/codex/LICENSE).
+[MIT](LICENSE). The detector of people, [EfficientDet-Lite2](https://github.com/google-coral/test_data), is by Google under the [Apache License 2.0](app/src/main/assets/people/LICENSE). Codex, inside the APK, is by OpenAI under the [Apache License 2.0](app/src/main/assets/codex/LICENSE).

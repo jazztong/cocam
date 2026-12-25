@@ -62,6 +62,7 @@ data class Frame(
     val pitchDeg: Float,
     val body: Body? = null,
     val faces: List<Face> = emptyList(),
+    val everyone: List<Someone> = emptyList(),
     val light: Light? = null,
     val zoom: Float = 1f,
     val maxZoom: Float = 1f,
@@ -142,6 +143,8 @@ data class Advice(
     val slumped: Boolean = false,
     /** Some heads of a group are far above the others, as with a child beside an adult. */
     val headsApart: Boolean = false,
+    /** People who belong in the picture turn their faces away, so another place to stand would be better. */
+    val facesHidden: Boolean = false,
     /** How good the picture would be now, from 1 to 10; null while there is nothing to judge. */
     val score: Int? = null,
     /** The sun is low, so the sky counts most. */

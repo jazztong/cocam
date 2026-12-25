@@ -140,7 +140,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             // The user can end screen sharing from the system, and locking the phone ends it too.
             override fun onStop() = stopSelf()
         }, main)
-        reader = ScreenReader(projection, tilt, mainLensMm(this)) { main.post { show(it) } }
+        reader = ScreenReader(this, projection, tilt, mainLensMm(this)) { main.post { show(it) } }
         tilt.start()
         displays.registerDisplayListener(screenChanges, main)
         measure()

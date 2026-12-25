@@ -87,9 +87,9 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
         found: People, picture: Brightness, sunset: Sunset?, held: Tilt, timeMs: Long, aspect: Float, zoom: Float, maxZoom: Float,
         zoomKnown: Boolean = true,
     ): Advice {
-        val people = found.copy(body = filter.check(found.body, found.faces, timeMs))
+        val people = found.copy(body = filter.check(found.body, found.faces, timeMs, found.everyone))
         people.labels?.let {
-            val visible = people.body != null || people.faces.isNotEmpty()
+            val visible = people.body != null || people.faces.isNotEmpty() || people.everyone.any { p -> p.box.height > 0.3f }
             plan = director.plan(it, picture, visible, if (drawsOnPicture) last?.target else null)
         }
         outside?.let {
@@ -107,6 +107,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
             pitchDeg = held.pitchDeg,
             body = people.body,
             faces = people.faces,
+            everyone = people.everyone,
             light = people.faces.maxByOrNull { it.box.height }?.let { Light(picture.mean(it.box), picture.mean()) },
             zoom = zoom,
             maxZoom = maxZoom,

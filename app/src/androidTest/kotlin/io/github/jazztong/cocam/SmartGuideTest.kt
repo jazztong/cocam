@@ -110,11 +110,11 @@ class SmartGuideTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent { CameraLike(photo) } }
             // Her face fills the picture at 1x, which is too close.
-            val zoom = cardSays("Zoom in to 2×", 30)
+            val zoom = cardSays("zoom in to 2×", 30)
             assertNotNull("shows the best shot", device.wait(Until.findObject(By.desc("The best shot")), 10_000))
             saveScreenshot("guide_over_person")
             // The person in the small picture must not be coached as a second one.
-            assertTrue("still one person, but says $cardTexts", cardSays("Zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
+            assertTrue("still one person, but says $cardTexts", cardSays("zoom in to 2×", 5) && cardTexts.none { it.startsWith("Group") })
             assertTrue("coaches on the person on screen, but says $cardTexts", zoom)
             // The emulator is slow here, and sometimes loses a tap.
             for (tap in 1..4) {
@@ -124,8 +124,8 @@ class SmartGuideTest {
             saveScreenshot("guide_menu")
             clickSteadily(By.text("2×"))
             val end = System.currentTimeMillis() + 15_000
-            while (cardSays("Zoom in", 0) && System.currentTimeMillis() < end) Thread.sleep(300)
-            val follows = cardTexts.isNotEmpty() && cardTexts.none { it.startsWith("Zoom in") }
+            while (cardSays("zoom in", 0) && System.currentTimeMillis() < end) Thread.sleep(300)
+            val follows = cardTexts.isNotEmpty() && cardTexts.none { "zoom in" in it }
             if (!follows) saveState("does_not_follow")
             assertTrue("follows the zoom, but says $cardTexts", follows)
 

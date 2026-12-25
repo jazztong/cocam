@@ -48,7 +48,7 @@ class SamplePhotosTest {
             val photo = load(name)
             val upright = if (photo.width > photo.height) photo.upright() else null
             for ((what, picture) in listOfNotNull(name to photo, upright?.let { "$name upright" to it })) {
-                val advice = PersonDetector(executor).use { look(Guide(23f, drawsOnPicture = false), it, picture, 0L) }
+                val advice = PersonDetector(context, executor).use { look(Guide(23f, drawsOnPicture = false), it, picture, 0L) }
                 lines += describe(what, advice) + "\n  " + dump(picture)
                 // Cut to a tall picture, the people can be out of it.
                 if (what == name) wrong += faults(name, picture, advice)
@@ -70,7 +70,7 @@ class SamplePhotosTest {
         val guide = Guide(23f, drawsOnPicture = false)
         val lines = mutableListOf<String>()
         val wrong = mutableListOf<String>()
-        PersonDetector(executor).use { detector ->
+        PersonDetector(context, executor).use { detector ->
             for ((i, name) in day.withIndex()) {
                 val photo = load(name)
                 val advice = look(guide, detector, photo, i * ROUNDS * ROUND_MS)
@@ -82,6 +82,7 @@ class SamplePhotosTest {
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val executor = Executors.newSingleThreadExecutor()
 
     private fun names() = assets.list("samples").orEmpty().sorted().also { assumeTrue("no sample photos", it.isNotEmpty()) }
@@ -113,7 +114,7 @@ class SamplePhotosTest {
             "light=${advice.lightTip} thing=${advice.thing} candid=${advice.candid} sunset=${advice.sunset} zoom=${advice.zoom} " +
             "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
             "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture} " +
-            "stance=${advice.stance} slumped=${advice.slumped} apart=${advice.headsApart}"
+            "stance=${advice.stance} slumped=${advice.slumped} apart=${advice.headsApart} hidden=${advice.facesHidden}"
 
     private fun save(name: String, lines: List<String>) {
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
@@ -135,12 +136,13 @@ class SamplePhotosTest {
             PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build(),
         )
         val pose = poses.use { Tasks.await(it.process(image), 60, TimeUnit.SECONDS) }
-        val people = PersonDetector(executor).use { Tasks.await(it.detect(image), 60, TimeUnit.SECONDS) }
+        val people = PersonDetector(context, executor).use { Tasks.await(it.detect(image, photo::at), 60, TimeUnit.SECONDS) }
         val faces = people.faces.joinToString(";") { "%s,%.0f,%.2f".format(it.box.short(), it.yawDeg, it.eyesOpen ?: -1f) }
         val marks = pose.allPoseLandmarks.joinToString(";") {
             "%.3f,%.3f,%.2f".format(it.position.x / photo.width, it.position.y / photo.height, it.inFrameLikelihood)
         }
-        return "faces=$faces|labels=${people.labels}|pose=$marks"
+        val all = people.everyone.joinToString(";") { "%s,%.2f".format(it.box.short(), it.sure) }
+        return "faces=$faces|labels=${people.labels}|pose=$marks|all=$all"
     }
 
     private fun Box?.short() = this?.run { "%.2f,%.2f,%.2f,%.2f".format(left, top, right, bottom) }
@@ -158,7 +160,7 @@ class SamplePhotosTest {
         val aspect = photo.width.toFloat() / photo.height
         val image = InputImage.fromBitmap(photo, 0)
         // The picture stays the same, and so does what is found in it after a few looks.
-        val looks = (0 until LOOKS).map { Tasks.await(detector.detect(image), 60, TimeUnit.SECONDS) }
+        val looks = (0 until LOOKS).map { Tasks.await(detector.detect(image, photo::at), 60, TimeUnit.SECONDS) }
         val labels = looks.lastOrNull { it.labels != null }?.labels
         return (0 until ROUNDS).map {
             val people = looks[minOf(it, LOOKS - 1)].copy(labels = labels?.takeIf { _ -> it % 4 == 0 })

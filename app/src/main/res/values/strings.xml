@@ -21,6 +21,7 @@
     <string name="side_left">left</string>
     <string name="side_right">right</string>
     <string name="zoom_in">Zoom in to %1$s×</string>
+    <string name="zoom_in_back">Step back and zoom in to %1$s×</string>
     <plurals name="step_back">
         <item quantity="one">Take %1$d step back</item>
         <item quantity="other">Take %1$d steps back</item>
@@ -48,6 +49,7 @@
     <string name="ask_chin">Ask them to rest their chin lightly on a hand</string>
     <string name="ask_together">Ask them to hold their hands together in front</string>
     <string name="ask_sit_up">Ask them to sit up and look towards the light</string>
+    <string name="ask_faces">Walk around them until you see their faces</string>
     <string name="ask_heads">Ask the taller one to go down, heads side by side</string>
     <string name="shoot">Perfect. Take the photo!</string>
 

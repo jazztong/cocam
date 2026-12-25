@@ -1,5 +1,6 @@
 package io.github.jazztong.cocam
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -33,6 +34,7 @@ data class ScreenAdvice(val advice: Advice, val rollDeg: Float, val area: Box, v
 
 /** Watches another camera app through a small live copy of the screen. */
 class ScreenReader(
+    context: Context,
     private val projection: MediaProjection,
     private val tilt: TiltSensor,
     lensMm: Float,
@@ -80,7 +82,7 @@ class ScreenReader(
 
     private val thread = HandlerThread("screen-reader").apply { start() }
     private val handler = Handler(thread.looper)
-    private val detector = PersonDetector(Executor { handler.post(it) })
+    private val detector = PersonDetector(context, Executor { handler.post(it) })
 
     // Everything below is only touched on the thread above.
     private var viewfinder = Viewfinder()
@@ -201,7 +203,7 @@ class ScreenReader(
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
         )
-        val sunset = Sunset.find { x, y ->
+        val color = { x: Float, y: Float ->
             val (atX, atY) = when (turn) {
                 90 -> y to 1 - x
                 180 -> 1 - x to 1 - y
@@ -210,6 +212,7 @@ class ScreenReader(
             }
             picture[(atX * w).toInt(), (atY * h).toInt()]
         }
+        val sunset = Sunset.find(color)
         val tilted = tilt.read(held)
         val aspect = if (turn % 180 == 0) w.toFloat() / h else h.toFloat() / w
         val ratio = zoom
@@ -217,7 +220,7 @@ class ScreenReader(
         val time = lastMs
 
         detecting = true
-        detector.detect(InputImage.fromBitmap(picture, turn)).addOnCompleteListener({ it.run() }) { task ->
+        detector.detect(InputImage.fromBitmap(picture, turn), color).addOnCompleteListener({ it.run() }) { task ->
             detecting = false
             if (closed) {
                 finish()

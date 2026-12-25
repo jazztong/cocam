@@ -44,7 +44,7 @@ import kotlin.math.min
 @Composable
 fun GuideOverlay(advice: Advice?, rollDeg: Float, modifier: Modifier = Modifier, figure: Boolean = false) {
     if (figure && advice != null) TargetFigure(advice, modifier)
-    val boxed = advice?.framing != null && (!figure || advice.view != null || !advice.overlaid && advice.shot != Shot.GROUP)
+    val boxed = advice?.framing != null && (!figure || advice.view != null || !advice.overlaid)
     val box = eased(advice?.box.takeIf { boxed })
     val around = eased(advice?.subject.takeIf { !boxed })
     val roll by animateFloatAsState(rollDeg, label = "roll")

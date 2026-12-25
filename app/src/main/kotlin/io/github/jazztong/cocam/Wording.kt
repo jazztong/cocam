@@ -23,7 +23,8 @@ fun Resources.instruction(advice: Advice): String {
         Move.LOWER_ARM -> getString(R.string.lower_arm, side)
         Move.BEND_ELBOW -> getString(R.string.bend_elbow, side)
         Move.MOVE_LEG -> getString(R.string.move_leg, side)
-        Move.ZOOM_IN -> getString(R.string.zoom_in, zoomLabel(amount))
+        // Zoomed in from the same spot they would no longer fit.
+        Move.ZOOM_IN -> getString(if (advice.shot == Shot.VIEW) R.string.zoom_in else R.string.zoom_in_back, zoomLabel(amount))
         Move.STEP_BACK -> getQuantityString(R.plurals.step_back, count, count)
         Move.STEP_CLOSER -> getQuantityString(R.plurals.step_closer, count, count)
         Move.RAISE_PHONE -> getString(R.string.raise_phone, count)
@@ -43,6 +44,7 @@ fun Resources.instruction(advice: Advice): String {
 /** What to say to them, null when they are fine as they are. */
 private fun askFor(advice: Advice): Int? = when {
     advice.headsApart -> R.string.ask_heads
+    advice.facesHidden -> R.string.ask_faces
     advice.slumped -> R.string.ask_sit_up
     advice.stance?.seated != true && advice.posture?.upright != false -> null
     else -> when (advice.posture) {

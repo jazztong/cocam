@@ -62,9 +62,13 @@ class Coach {
         if (shot == Shot.VIEW) return view(frame, plan)
         // People far away belong to the place, unless a shot of people was asked for.
         val near = if (shot == Shot.AUTO) frame.copy(faces = frame.faces.filter { it.box.height >= PASSER_BY }) else frame
+        val company = companyIn(near, shot)
         val group = groupIn(near.faces, shot)
-        val person = if (group == null && shot != Shot.GROUP) smooth(near) else null
-        if (group == null && person == null) {
+        val together = company.size >= 2 || group != null
+        val person = if (!together && shot != Shot.GROUP) smooth(near) else null
+        // Too far away or turned too far for the detector of bodies.
+        val figure = if (!together && person == null) company.firstOrNull() else null
+        if (!together && person == null && figure == null) {
             if (shot != Shot.AUTO) return invite(frame, shot, plan, poseTurn)
             val place = view(frame, plan)
             // Only a plan from outside asks for someone where nobody is.
@@ -75,12 +79,22 @@ class Coach {
         // Someone who looks well past the camera is busy with something, and should not be made to pose.
         val yaw = person?.let { near.faces.minByOrNull { face -> abs(face.box.centerX - it.eye.x) } }?.yawDeg
         val turnedAway = if (frame.body?.whole == true) true else busy.value
-        val candid = person != null && busy.follow(yaw?.let { abs(it) > CANDID_YAW } ?: turnedAway, frame.timeMs)
+        val candid = when {
+            person != null -> busy.follow(yaw?.let { abs(it) > CANDID_YAW } ?: turnedAway, frame.timeMs)
+            company.isEmpty() -> false
+            // From far away no face can be seen, whether they look or not.
+            figure != null && figure.height < 0.4f -> false
+            else -> busy.follow(near.faces.none { abs(it.yawDeg) <= CANDID_YAW }, frame.timeMs)
+        }
         val held = person?.let { stance.follow(Stance.of(it, torsoOf(it), frame.aspect), frame.timeMs) }
         // Folded legs hide the feet from the detector, but on the ground they are not far from where it thinks.
         val whole = if (held == Stance.LOW && person.ankle == null) person.copy(ankle = person.feet) else person
-        val subject = if (group != null) {
+        val subject = if (company.size >= 2) {
+            companySubject(company, group, frame)
+        } else if (group != null) {
             groupSubject(group, frame)
+        } else if (figure != null) {
+            figureSubject(figure, shot, plan, frame)
         } else {
             val wanted = shot.takeIf { it != Shot.AUTO } ?: plan.shot?.takeIf { it != Shot.VIEW }
             val picked = wanted ?: pickShot(person!!, plan.scene, frame)
@@ -92,17 +106,19 @@ class Coach {
             }
             personSubject(whole!!, resolved, if (candid && resolved != Shot.CLOSE_UP) lookRoom(yaw, plan) else targetX(resolved, plan), frame)
         }
-        val posture = if (person != null) postureFor(subject.shot, if (candid) plan.copy(natural = true) else plan, poseTurn, held) else null
+        val posture = if (person != null || figure != null) postureFor(subject.shot, if (candid) plan.copy(natural = true) else plan, poseTurn, held) else null
         val actual = person?.takeIf { posture?.upright != false }?.let { poseOf(it, frame.aspect) }
             ?.let { if (held?.seated == true) it.armsAlone() else it }
         if (posture != judged) judge = PoseJudge()
         judged = posture
         val match = posture?.let { if (actual != null) judge.judge(it.pose, actual) else PoseMatch(it.pose, emptyMap()) }
         judgeAs(subject.shot)
-        val headsApart = group != null && areApart(group)
+        val headsApart = if (group != null) areApart(group) else company.size >= 2 && !candid && areUneven(company)
+        val facesHidden = candid && company.size in 2..4 && company[0].height > 0.4f &&
+            company.any { Company.faceOf(it, near.faces) == null }
         val judgedMove = evaluate(subject, frame, match, actual, candid)
         val slumped = candid && held == Stance.SITTING && posture == null
-        val request = if (headsApart) HEADS else if (slumped) SIT_UP else posture.takeIf { it?.upright == false || held?.seated == true }
+        val request = if (headsApart) HEADS else if (facesHidden) FACES else if (slumped) SIT_UP else posture.takeIf { it?.upright == false || held?.seated == true }
         val next = if (judgedMove.move == Move.SHOOT && isAsking(request, frame.timeMs)) Instruction(Move.POSE) else judgedMove
         val tip = lightTip(frame.light, dark.value)
         if (tip == null) passed += Check.LIGHT else passed -= Check.LIGHT
@@ -123,6 +139,7 @@ class Coach {
             stance = held,
             slumped = slumped,
             headsApart = headsApart,
+            facesHidden = facesHidden,
             score = score.read(ready = next.move == Move.SHOOT),
         )
     }
@@ -472,6 +489,83 @@ class Coach {
 
     // --- Group ---
 
+    private var company = emptyList<Box>()
+    private var companyMs = 0L
+
+    /** Who the picture is about. They stay for a moment when the detector misses one. */
+    private fun companyIn(frame: Frame, shot: Shot): List<Box> {
+        val now = Company.of(frame.everyone, frame.faces)
+        if (now.size >= company.size || frame.timeMs - companyMs > LOST_MS) {
+            company = now
+            companyMs = frame.timeMs
+        }
+        return if (shot == Shot.AUTO || shot == Shot.GROUP) company else company.take(1)
+    }
+
+    /** As with a child beside an adult, both standing on the same ground. */
+    private fun areUneven(people: List<Box>): Boolean {
+        val tall = people.maxOf { it.height }
+        val level = people.maxOf { it.bottom } - people.minOf { it.bottom } < tall * 0.2f
+        return people.size <= 4 && level && people.maxOf { it.top } - people.minOf { it.top } > tall * 0.3f
+    }
+
+    /** All of them, with a little room on every side. Someone cut off at the legs stays that way. */
+    private fun companySubject(people: List<Box>, faces: List<Face>?, frame: Frame): Subject {
+        val boxes = people + faces.orEmpty().map { it.box }
+        val box = Box(boxes.minOf { it.left }, boxes.minOf { it.top }, boxes.maxOf { it.right }, boxes.maxOf { it.bottom })
+        val tall = people.maxOf { it.height }
+        val whole = box.height <= WHOLE || box.bottom < 0.98f
+        val ratio = max(box.width / 0.86f, if (whole) box.height / WHOLE else 0f)
+        // The feet have the ground below them, or else the heads have a little air above.
+        val bottom = if (whole) 0.94f else COMPANY_TOP + box.height / ratio
+        val half = box.width / ratio / 2
+        val meters = STANDING_M / tall
+        // The height of the chest of the smallest one.
+        val low = people.maxBy { it.top }
+        val lensLevelY = low.top + min(low.height, 1 - low.top) * 0.3f
+        return Subject(
+            shot = Shot.GROUP,
+            box = box,
+            target = Box(0.5f - half, bottom - box.height / ratio, 0.5f + half, bottom),
+            sizeRatio = ratio,
+            // Cut off is worse than small, which may be meant to show the place.
+            sizeTolerance = if (ratio > 1) 0.1f else 0.5f,
+            distanceM = meters * frame.focal,
+            minDistanceM = 1f,
+            raiseM = (horizonY(frame) - lensLevelY) * meters,
+            raiseToleranceM = 0.35f,
+            dx = box.centerX - 0.5f,
+            dy = if (whole) box.bottom - 0.94f + (box.height / ratio - box.height) / 2 else box.top - COMPANY_TOP,
+        )
+    }
+
+    /** One person of whom only the outline is known. */
+    private fun figureSubject(box: Box, asked: Shot, plan: Plan, frame: Frame): Subject {
+        val shot = when (asked.takeIf { it != Shot.AUTO } ?: plan.shot) {
+            Shot.SCENIC -> Shot.SCENIC
+            null, Shot.VIEW -> if (box.height > 0.45f) Shot.FULL_BODY else Shot.SCENIC
+            else -> Shot.FULL_BODY
+        }
+        val spec = SPECS.getValue(shot)
+        val x = targetX(shot, plan)
+        val ratio = box.height / (spec.bottom - spec.top)
+        val meters = STANDING_M / box.height
+        val half = box.width / ratio / 2
+        return Subject(
+            shot = shot,
+            box = box,
+            target = Box(x - half, spec.top, x + half, spec.bottom),
+            sizeRatio = ratio,
+            sizeTolerance = 0.25f,
+            distanceM = meters * frame.focal,
+            minDistanceM = spec.minDistanceM,
+            raiseM = (horizonY(frame) - (box.top + box.height * 0.45f)) * meters,
+            raiseToleranceM = 0.4f,
+            dx = box.centerX - x,
+            dy = (box.top + box.bottom - spec.top - spec.bottom) / 2,
+        )
+    }
+
     private fun groupIn(faces: List<Face>, shot: Shot): List<Face>? {
         if (shot != Shot.AUTO && shot != Shot.GROUP) return null
         val members = mainFaces(faces)
@@ -601,6 +695,14 @@ class Coach {
         private const val ASK_MS = 5000L
         private const val HEADS = "heads"
         private const val SIT_UP = "sit up"
+        private const val FACES = "faces"
+
+        /** How much of the height a group from head to feet may take. */
+        private const val WHOLE = 0.84f
+        private const val COMPANY_TOP = 0.08f
+
+        /** Between adults and children, and those who bend or sit. */
+        private const val STANDING_M = 1.4f
         private const val HOLD_MS = 350L
         private const val LOST_MS = 700L
         private const val CANDID_YAW = 30f

@@ -1,6 +1,8 @@
 package io.github.jazztong.cocam
 
+import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -17,15 +19,23 @@ import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Face
 import io.github.jazztong.cocam.coach.Pt
 import io.github.jazztong.cocam.coach.Side
+import io.github.jazztong.cocam.coach.Someone
 import java.io.Closeable
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlin.math.hypot
 
-/** @param labels what the place looks like with confidences, or null when it was not looked at this time */
-data class People(val body: Body?, val faces: List<Face>, val labels: Map<String, Float>? = null)
+/**
+ * @param body of the main person
+ * @param labels what the place looks like with confidences, or null when it was not looked at this time
+ * @param everyone also those who look away or are half hidden, from the last time it was looked at
+ */
+data class People(
+    val body: Body?, val faces: List<Face>, val labels: Map<String, Float>? = null, val everyone: List<Someone> = emptyList(),
+)
 
-/** Finds the main person's body, everyone's faces and what is around them. Runs entirely on the phone. */
-class PersonDetector(private val executor: Executor) : Closeable {
+/** Finds everyone, the main person's body, the faces and what is around them. Runs entirely on the phone. */
+class PersonDetector(context: Context, private val executor: Executor) : Closeable {
     private val poses = PoseDetection.getClient(
         PoseDetectorOptions.Builder()
             .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
@@ -45,7 +55,13 @@ class PersonDetector(private val executor: Executor) : Closeable {
     )
     private var lastPlaceMs = 0L
 
-    fun detect(image: InputImage): Task<People> {
+    private val finderThread = Executors.newSingleThreadExecutor()
+    private val finder = Tasks.call(finderThread) { PeopleFinder(context.applicationContext) }
+    private var everyone = emptyList<Someone>()
+    private var lastEveryoneMs = 0L
+
+    /** @param color of a place in the upright picture, both from 0 to 1. It is read until the task is done. */
+    fun detect(image: InputImage, color: (Float, Float) -> Int): Task<People> {
         val turned = image.rotationDegrees % 180 != 0
         val width = (if (turned) image.height else image.width).toFloat()
         val height = (if (turned) image.width else image.height).toFloat()
@@ -55,11 +71,18 @@ class PersonDetector(private val executor: Executor) : Closeable {
         val now = SystemClock.elapsedRealtime()
         val place = if (now - lastPlaceMs >= PLACE_INTERVAL_MS) places.process(image) else null
         if (place != null) lastPlaceMs = now
-        return Tasks.whenAll(listOfNotNull(pose, face, place)).continueWith(executor) {
+        val all = if (now - lastEveryoneMs >= EVERYONE_INTERVAL_MS) {
+            finder.onSuccessTask(finderThread) { Tasks.forResult(it.find(width / height, color)) }
+        } else null
+        if (all != null) lastEveryoneMs = now
+        return Tasks.whenAllComplete(listOfNotNull(pose, face, place, all)).continueWith(executor) {
+            if (all != null) everyone = if (all.isSuccessful) all.result else emptyList()
+            if (all?.exception != null) Log.w("CoCam", "Looking for people failed", all.exception)
             People(
                 body = if (pose.isSuccessful) toBody(pose.result, width, height) else null,
                 faces = if (face.isSuccessful) face.result.map { toFace(it, width, height) } else emptyList(),
                 labels = place?.takeIf { it.isSuccessful }?.result?.associate { it.text to it.confidence },
+                everyone = everyone,
             )
         }
     }
@@ -68,6 +91,7 @@ class PersonDetector(private val executor: Executor) : Closeable {
         poses.close()
         faces.close()
         places.close()
+        finder.addOnSuccessListener(finderThread) { it.close() }.addOnCompleteListener(finderThread) { finderThread.shutdown() }
     }
 
     private fun toFace(face: com.google.mlkit.vision.face.Face, width: Float, height: Float): Face {
@@ -143,6 +167,7 @@ class PersonDetector(private val executor: Executor) : Closeable {
 
     private companion object {
         const val PLACE_INTERVAL_MS = 500L
+        const val EVERYONE_INTERVAL_MS = 300L
         const val MIN_LIKELIHOOD = 0.6f
         const val HALF_HIDDEN = 0.3f
     }

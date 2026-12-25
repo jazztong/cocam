@@ -75,7 +75,7 @@ class CameraSession(private val context: Context) {
     // Its one thread ends by itself when idle.
     private val worker = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue())
         .apply { allowCoreThreadTimeOut(true) }
-    private val detector = PersonDetector(worker)
+    private val detector = PersonDetector(context, worker)
     private val tilt = TiltSensor(context)
 
     private val sameShape = ResolutionSelector.Builder()
@@ -225,12 +225,13 @@ class CameraSession(private val context: Context) {
         val brightness = Brightness.fromLuma(
             luma.buffer, proxy.width, proxy.height, luma.rowStride, luma.pixelStride, rotation,
         )
-        val sunset = Sunset.find { x, y -> colorOf(proxy, x, y, rotation) }
+        val color = { x: Float, y: Float -> colorOf(proxy, x, y, rotation) }
+        val sunset = Sunset.find(color)
         val time = proxy.imageInfo.timestamp / 1_000_000
         val ratio = zoom
 
         detecting = true
-        detector.detect(InputImage.fromMediaImage(media, rotation)).addOnCompleteListener(DIRECT) { task ->
+        detector.detect(InputImage.fromMediaImage(media, rotation), color).addOnCompleteListener(DIRECT) { task ->
             detecting = false
             proxy.close()
             if (closed) {

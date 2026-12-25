@@ -34,6 +34,7 @@ fun wishFor(plan: Advice): String {
     }
     val pose = when {
         advice.slumped -> "They sit up straight and look towards the light, not at the camera."
+        advice.facesHidden -> "They stay busy with what they are doing, seen from a side where their faces show."
         advice.candid -> "They stay busy with what they are doing and do not look at the camera."
         else -> advice.posture?.let { "Their pose: ${it.name.lowercase().replace('_', ' ')}, relaxed and natural." }
     }
