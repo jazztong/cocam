@@ -77,10 +77,13 @@ enum class Stance {
             if (drop < 0.35f || drop < 0.4f && bend > 30 || drop < 0.55f && bend > 50) {
                 val feet = sides.mapNotNull { it.ankle }
                 val apart = if (feet.size == 2) abs(feet[0].x - feet[1].x) * aspect / torso else 0f
+                val knees = sides.mapNotNull { it.knee }
+                val spread = if (knees.size == 2) abs(knees[0].x - knees[1].x) * aspect / torso else 0f
                 val below = body.feet?.let { (it.y - hip.y) / torso }
                 return when {
                     lean > 30 || apart > 0.95f || below != null && below > 1.35f -> null
-                    below != null && below < 0.6f -> LOW
+                    // Folded legs hide the feet, but no chair has the knees that wide and that high.
+                    below != null && below < 0.6f || spread > 1.3f && drop < 0.2f -> LOW
                     else -> SITTING
                 }
             }
@@ -157,7 +160,7 @@ enum class Posture(val pose: Pose, val shots: Set<Shot>, val stances: Set<Stance
         SEATS, setOf(Stance.LOW),
     ),
     LEGS_TO_THE_SIDE(
-        pose(armL = -28f to -10f, armR = 10f to 34f, legL = 78f to 88f, legR = 70f to 96f, hipShift = -0.08f),
+        pose(armL = -28f to -10f, armR = 10f to 34f, legL = 82f to -76f, legR = 66f to -84f, hipShift = -0.08f),
         SEATS, setOf(Stance.LOW),
     ),
     SHOULDER_ON_THE_WALL(

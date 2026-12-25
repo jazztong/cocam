@@ -789,6 +789,12 @@ class SittingTest {
         assertTrue(Stance.LOW in advice.posture!!.stances)
     }
 
+    @Test fun `folded legs are on the ground even with hidden feet`() {
+        val body = withLegs(drop = 0.05f, forward = 0f, feet = null)
+        val wide = body.copy(left = body.left!!.copy(knee = Pt(0.28f, 0.706f)), right = body.right!!.copy(knee = Pt(0.53f, 0.706f)))
+        assertEquals(Stance.LOW, advise(wide, 0f).stance)
+    }
+
     @Test fun `a child far below an adult is a reason to go down`() {
         fun together(second: Float) = Coach().let { coach ->
             (0L..2000L step 100).map {
