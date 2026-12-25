@@ -17,7 +17,9 @@ internal object Company {
     /** The ones who belong together, the main one first. Empty when there are only passers-by. */
     fun of(everyone: List<Someone>, faces: List<Face>): List<Box> {
         val people = withoutDoubles(everyone)
-        val main = people.maxByOrNull { it.box.area }?.box ?: return emptyList()
+        // Things can look a little like a person. Who the picture is about must be clear.
+        val main = people.filter { it.sure >= CLEAR || it.box.height < NEAR || faceOf(it.box, faces) != null }
+            .maxByOrNull { it.box.area }?.box ?: return emptyList()
         // Several small people are a crowd that belongs to the place. A single one was put there.
         if (main.height < NEAR) {
             val alone = people.singleOrNull()?.takeIf { it.sure >= 0.45f && main.height >= FAR }
@@ -69,6 +71,7 @@ internal object Company {
 
     private val Box.area get() = width * height
 
+    private const val CLEAR = 0.5f
     private const val NEAR = 0.3f
     private const val FAR = 0.12f
     private const val FACING = 45f

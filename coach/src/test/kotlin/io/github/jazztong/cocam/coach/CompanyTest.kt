@@ -31,6 +31,12 @@ class CompanyTest {
         assertTrue("$box", box.left < 0.38f && box.right > 1f && box.top < 0.21f && box.bottom >= 0.99f)
     }
 
+    @Test fun `a thing that looks a little like a person is left out`() {
+        val hand = at(0.74f, 0.01f, 0.9f, 0.36f, sure = 0.4f)
+        assertTrue(Company.of(listOf(hand), emptyList()).isEmpty())
+        assertEquals(listOf(hand.box), Company.of(listOf(hand), listOf(Face(Box(0.78f, 0.03f, 0.86f, 0.12f), 0f, 1f))))
+    }
+
     @Test fun `once framed they are asked for their faces and then left alone`() {
         val centered = adultAndChild.map { it.copy(box = Box(it.box.left - 0.19f, it.box.top - 0.04f, it.box.right - 0.19f, it.box.bottom - 0.04f)) }
         val moves = advise(centered).map { it.instruction.move }

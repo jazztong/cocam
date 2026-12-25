@@ -89,7 +89,7 @@ class Guide(private val lensMm: Float, private val drawsOnPicture: Boolean) {
     ): Advice {
         val people = found.copy(body = filter.check(found.body, found.faces, timeMs, found.everyone))
         people.labels?.let {
-            val visible = people.body != null || people.faces.isNotEmpty() || people.everyone.any { p -> p.box.height > 0.3f }
+            val visible = people.body != null || people.faces.isNotEmpty() || people.everyone.any { p -> p.sure >= 0.5f && p.box.height > 0.3f }
             plan = director.plan(it, picture, visible, if (drawsOnPicture) last?.target else null)
         }
         outside?.let {
