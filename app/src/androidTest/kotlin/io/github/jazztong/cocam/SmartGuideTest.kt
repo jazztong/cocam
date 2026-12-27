@@ -49,8 +49,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.sin
 
 @RunWith(AndroidJUnit4::class)
 class SmartGuideTest {
@@ -151,6 +153,56 @@ class SmartGuideTest {
         }
     }
 
+    /** How hard the app works while it guides, which is what makes a phone warm. Held by hand, a picture never quite stops. */
+    @Test
+    fun restsBetweenLooks() {
+        val photo = testPhoto()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            device.wait(Until.findObject(By.text("Start guiding")), 20_000).click()
+            assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Guide menu")), 20_000))
+            assertTrue("the phone's camera opens", device.wait(Until.gone(By.text("Start guiding").pkg(app)), 20_000))
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var sway by mutableStateOf(0f)
+            scenario.onActivity { it.setContent { CameraLike(photo, sway = sway) } }
+            val from = System.currentTimeMillis()
+            val swaying = Thread {
+                try {
+                    while (true) {
+                        sway = 0.004f * sin((System.currentTimeMillis() - from) / 250f)
+                        Thread.sleep(33)
+                    }
+                } catch (_: InterruptedException) {
+                }
+            }.apply { start() }
+            Thread.sleep(20_000)
+            val guiding = work(15_000)
+            GuideService.stop(instrumentation.targetContext)
+            assertTrue("guide goes", device.wait(Until.gone(By.desc("Guide menu")), 10_000))
+            Thread.sleep(3_000)
+            val alone = work(10_000)
+            swaying.interrupt()
+            val lines = (guiding.keys + alone.keys).map { Triple(it, guiding[it] ?: 0f, alone[it] ?: 0f) }.sortedByDescending { it.second }
+                .filter { it.second + it.third >= 0.5f }.map { (name, with, without) -> "%-18s %5.1f %5.1f".format(name, with, without) }
+            saveText("work.txt", listOf("percent of one core   guiding, only the picture", "all %.1f %.1f".format(guiding.values.sum(), alone.values.sum())) + lines)
+        }
+    }
+
+    /** What each kind of thread of the app takes of one core, in percent. */
+    private fun work(durationMs: Long): Map<String, Float> {
+        fun ticks() = File("/proc/self/task").listFiles().orEmpty().mapNotNull { task ->
+            val stat = runCatching { File(task, "stat").readText() }.getOrNull() ?: return@mapNotNull null
+            val name = stat.substringAfter('(').substringBeforeLast(')')
+            val numbers = stat.substringAfterLast(") ").split(" ")
+            task.name to (name to numbers[11].toLong() + numbers[12].toLong())
+        }.toMap()
+        val before = ticks()
+        Thread.sleep(durationMs)
+        return ticks().entries.groupBy({ it.value.first.replace(Regex("\\d+"), "#") }) { (id, now) -> now.second - (before[id]?.second ?: 0) }
+            // A tick is a hundredth of a second.
+            .mapValues { (_, spent) -> spent.sum() * 1000f / durationMs }
+    }
+
     /** Switches on the real accessibility service, over a stand-in for a camera app. */
     @Test
     fun setsTheCamera() {
@@ -232,12 +284,17 @@ private fun Choices(names: List<String>, chosen: String, mark: String = "", onCh
 
 /** Black bars around a picture, as in most camera apps. */
 @Composable
-private fun CameraLike(picture: Bitmap, zoom: Float = 1f) {
+private fun CameraLike(picture: Bitmap, zoom: Float = 1f, sway: Float = 0f) {
     Box(Modifier.fillMaxSize().background(Color.Black).padding(top = 130.dp)) {
         Image(
             picture.asImageBitmap(), null,
             Modifier.fillMaxWidth().aspectRatio(3f / 4).clipToBounds()
-                .graphicsLayer(zoom, zoom, transformOrigin = TransformOrigin(0.45f, 0.3f)),
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = sway * size.width
+                    transformOrigin = TransformOrigin(0.45f, 0.3f)
+                },
             contentScale = ContentScale.Crop,
         )
     }

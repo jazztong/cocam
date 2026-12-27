@@ -400,6 +400,12 @@ fun savePicture(name: String, picture: Bitmap) {
     File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
+fun saveText(name: String, lines: List<String>) {
+    val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+    File(folder).mkdirs()
+    File(folder, name).writeText(lines.joinToString("\n"))
+}
+
 /** What every thread of the app is doing, and the end of the phone's log, to find out why something hangs. */
 fun saveState(name: String) {
     val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return

@@ -25,7 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -55,7 +54,7 @@ class SamplePhotosTest {
                 if (what == name) wrong += faults(name, picture, advice)
             }
         }
-        save("samples.txt", lines)
+        saveText("samples.txt", lines)
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
@@ -79,7 +78,7 @@ class SamplePhotosTest {
                 wrong += faults(name, photo, advice)
             }
         }
-        save("sequence.txt", lines)
+        saveText("sequence.txt", lines)
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
@@ -117,13 +116,6 @@ class SamplePhotosTest {
             "subject=${advice.subject.short()} target=${(advice.withPerson ?: advice).target.short()} " +
             "with=${advice.withPerson?.shot} ${(advice.withPerson ?: advice).posture} " +
             "stance=${advice.stance} slumped=${advice.slumped} apart=${advice.headsApart} hidden=${advice.facesHidden} together=${advice.arrangement} family=${advice.family}"
-
-    private fun save(name: String, lines: List<String>) {
-        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
-            File(it).mkdirs()
-            File(it, name).writeText(lines.joinToString("\n"))
-        }
-    }
 
     /** The middle of a wide picture, as the phone sees it when held upright. */
     private fun Bitmap.upright(): Bitmap {
