@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -27,7 +28,7 @@ import java.util.Locale
  */
 class CameraControl : AccessibilityService() {
     /** The texts on the camera's screen, with what each belongs to. */
-    class Look(val controls: List<Control>, private val nodes: List<AccessibilityNodeInfo>) {
+    class Look(val controls: List<Control>, private val nodes: List<AccessibilityNodeInfo>, val parts: List<String>) {
         fun node(at: Int) = nodes[at]
 
         override fun toString() = controls.joinToString("\n") {
@@ -43,6 +44,10 @@ class CameraControl : AccessibilityService() {
 
     override fun onServiceConnected() {
         running = this
+        if (!asked) return
+        asked = false
+        // Saves the user the way back from the settings.
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -64,6 +69,7 @@ class CameraControl : AccessibilityService() {
 
         val controls = mutableListOf<Control>()
         val nodes = mutableListOf<AccessibilityNodeInfo>()
+        val parts = mutableListOf("${root.packageName}")
         val queue = ArrayDeque(listOf(root))
         var visited = 0
         while (queue.isNotEmpty() && visited++ < MAX_NODES) {
@@ -75,12 +81,37 @@ class CameraControl : AccessibilityService() {
                 (at.left - screen.left).toFloat() / screen.width(), (at.top - screen.top).toFloat() / screen.height(),
                 (at.right - screen.left).toFloat() / screen.width(), (at.bottom - screen.top).toFloat() / screen.height(),
             )
+            if (DebugLog.on) parts += partOf(node, box)
             for (text in setOfNotNull(node.text?.toString(), node.contentDescription?.toString())) {
                 controls += Control(text, box, node.isSelected || node.isChecked)
                 nodes += node
             }
         }
-        return Look(controls, nodes)
+        return Look(controls, nodes, parts)
+    }
+
+    /** One line about a part of the camera's screen, for buttons that have no text. */
+    private fun partOf(node: AccessibilityNodeInfo, box: Box) = listOfNotNull(
+        node.className?.toString()?.substringAfterLast('.'), node.viewIdResourceName?.substringAfter('/'),
+        node.text?.let { "“$it”" }, node.contentDescription?.let { "($it)" },
+        "clickable".takeIf { node.isClickable }, "chosen".takeIf { node.isSelected || node.isChecked }, DebugLog.textOf(box),
+    ).joinToString(" ")
+
+    /** Whether a camera app is on the screen, null when Android does not tell which apps are. */
+    fun seesCamera(): Boolean? {
+        if (Build.VERSION.SDK_INT >= 33) clearCache()
+        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { it.root?.packageName?.toString() } - packageName
+        return if (apps.isEmpty()) null else apps.any { it in cameras }
+    }
+
+    /** Whether the phone's own quick settings or notifications were pulled over the camera. */
+    fun isCovered(): Boolean {
+        val screen = windows.maxOfOrNull { window -> Rect().also(window::getBoundsInScreen).height() } ?: return false
+        return windows.any {
+            val at = Rect().also(it::getBoundsInScreen)
+            it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused && at.height() > screen / 2
+        }
     }
 
     /** The apps on the screen. */
@@ -103,6 +134,15 @@ class CameraControl : AccessibilityService() {
         var running by mutableStateOf<CameraControl?>(null)
             private set
 
+        private var asked = false
+
+        /** Opens the phone's settings, where only the user can turn this on. */
+        fun askFor(context: Context) {
+            asked = true
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
+        /** An app to take for a camera app. */
         @VisibleForTesting
         @Volatile var alsoCamera: String? = null
 

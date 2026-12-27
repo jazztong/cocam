@@ -1,6 +1,7 @@
 package io.github.jazztong.cocam
 
 import android.app.Activity
+import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,33 +9,22 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 
-/** Explains the smart guide, asks for what it needs, then opens the phone's camera under it. */
+/** Asks for what the smart guide needs, one thing after the other, then opens the phone's camera under it. */
 @Composable
 fun rememberGuideStarter(): () -> Unit {
     val context = LocalContext.current
-    var explaining by remember { mutableStateOf(false) }
 
     val screen = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
         val data = result.data
@@ -55,48 +45,47 @@ fun rememberGuideStarter(): () -> Unit {
         )
     }
     // This settings page never returns a result code; what counts is the permission itself.
+    val back = remember { OverlayWatch(context.applicationContext) }
+    DisposableEffect(back) { onDispose(back::stop) }
     val overlay = rememberLauncherForActivityResult(StartActivityForResult()) {
+        back.stop()
         if (Settings.canDrawOverlays(context)) askForScreen()
     }
-
-    if (explaining) {
-        val allowed = Settings.canDrawOverlays(context)
-        AlertDialog(
-            onDismissRequest = { explaining = false },
-            title = { Text(stringResource(R.string.guide_title)) },
-            text = {
-                val next = if (allowed) "" else "\n\n" + stringResource(R.string.guide_overlay_step)
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.guide_explain) + next)
-                    if (CameraControl.running == null && CameraControl.isOffered(context)) {
-                        Text(stringResource(R.string.control_offer), Modifier.padding(top = 20.dp))
-                        TextButton({ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
-                            Text(stringResource(R.string.control_open))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    explaining = false
-                    if (allowed) {
-                        askForScreen()
-                    } else {
-                        overlay.launch(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.fromParts("package", context.packageName, null),
-                            ),
-                        )
-                    }
-                }) { Text(stringResource(R.string.guide_start)) }
-            },
-            dismissButton = {
-                TextButton({ explaining = false }) { Text(stringResource(R.string.guide_cancel)) }
-            },
-        )
+    return {
+        if (GuideService.running) {
+            openPhoneCamera(context)
+        } else if (Settings.canDrawOverlays(context)) {
+            askForScreen()
+        } else {
+            back.start()
+            Toast.makeText(context, R.string.guide_overlay_step, Toast.LENGTH_LONG).show()
+            overlay.launch(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
+            )
+        }
     }
-    return { explaining = true }
+}
+
+/** Comes back from the settings by itself, as soon as the user allowed to show over other apps. */
+private class OverlayWatch(private val context: Context) : AppOpsManager.OnOpChangedListener {
+    private val manager = context.getSystemService(AppOpsManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+
+    fun start() = manager.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, context.packageName, this)
+
+    fun stop() {
+        manager.stopWatchingMode(this)
+        main.removeCallbacksAndMessages(null)
+    }
+
+    override fun onOpChanged(op: String?, packageName: String?) {
+        // A moment later, so that the switch is seen to turn.
+        main.postDelayed({
+            if (Settings.canDrawOverlays(context)) {
+                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }, 500)
+    }
 }
 
 private fun openPhoneCamera(context: Context) {

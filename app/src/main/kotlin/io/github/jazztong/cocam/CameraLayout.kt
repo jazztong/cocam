@@ -58,12 +58,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Check
+import io.github.jazztong.cocam.coach.Move
 import io.github.jazztong.cocam.coach.Shot
 
 val Good = Color(0xFF5BE38B)
 val Adjust = Color(0xFFFFC44D)
-private val Panel = Color(0xFF1B2026)
-private val Quiet = Color(0xFFB8C0C8)
+val Panel = Color(0xFF1B2026)
+val Quiet = Color(0xFFB8C0C8)
 
 data class CameraState(
     val advice: Advice?,
@@ -113,6 +114,7 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
                         Checks(state.advice)
                         Shots(state, actions)
                         Options(state, actions)
+                        SetUp(state)
                     }
                     Zooms(state, actions)
                     Shutter(state, actions)
@@ -132,16 +134,18 @@ fun CameraLayout(state: CameraState, actions: CameraActions, preview: @Composabl
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .background(Panel, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 12.dp),
+                            Arrangement.spacedBy(6.dp),
                         ) {
                             Shots(state, actions)
                             Options(state, actions, everything = false)
+                            SetUp(state)
                         }
                     }
                 }
                 Chips {
                     NextPose(actions)
-                    state.chatGpt?.let { if (it.connected) AskChatGpt(it, actions.onAskChatGpt) }
+                    state.chatGpt?.let { if (it.useful) AskChatGpt(it, actions.onAskChatGpt) }
                     FilterChip(more, { more = !more }, { Text(stringResource(R.string.more)) })
                 }
                 Shutter(state, actions)
@@ -163,14 +167,16 @@ private fun Picture(
     ) {
         preview()
         GuideOverlay(state.advice, state.rollDeg, Modifier.fillMaxSize(), figure = true)
-        state.advice?.let {
-            Text(
-                LocalResources.current.planText(it),
-                Modifier.align(Alignment.TopCenter).padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(8.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            state.advice?.let {
+                Text(LocalResources.current.planText(it), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            state.chatGpt?.let { if (isNews(it.status)) ChatGptLine(it.status, onWhy = it::sayWhy) }
         }
         state.sample?.let {
             // Away from where the person should be, and below the name of the plan.
@@ -178,7 +184,7 @@ private fun Picture(
             val tall = it.picture.height > it.picture.width
             SampleThumb(
                 it,
-                Modifier.align(if (onRight) Alignment.TopEnd else Alignment.TopStart).padding(top = 40.dp, start = 8.dp, end = 8.dp)
+                Modifier.align(if (onRight) Alignment.TopEnd else Alignment.TopStart).padding(top = 56.dp, start = 8.dp, end = 8.dp)
                     .fillMaxWidth(if (tall) 0.28f else 0.36f).aspectRatio(it.picture.width.toFloat() / it.picture.height),
                 actions.onOpenSample,
             )
@@ -219,7 +225,11 @@ private fun InstructionCard(state: CameraState, modifier: Modifier = Modifier, c
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 32.dp else 48.dp), advice?.shot)
+            val pose = advice?.pose?.takeIf { advice.instruction.move == Move.POSE }
+            val together = advice?.arrangement?.takeIf { advice.instruction.move == Move.POSE && !advice.facesHidden }
+            if (together != null) ArrangementFigure(together, if (compact) Modifier.size(56.dp, 46.dp) else Modifier.size(72.dp, 60.dp))
+            else if (pose != null) PoseFigure(pose, if (compact) Modifier.size(30.dp, 46.dp) else Modifier.size(38.dp, 60.dp))
+            else MoveIcon(advice?.instruction?.move, color, Modifier.size(if (compact) 32.dp else 48.dp), advice?.shot)
             ShotScore(advice)
         }
         Column(Modifier.weight(1f)) {
@@ -252,7 +262,7 @@ private fun Checks(advice: Advice?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Shots(state: CameraState, actions: CameraActions) = Chips {
+private fun Shots(state: CameraState, actions: CameraActions) = Chips(R.string.menu_shot) {
     for (shot in SHOT_CHOICES) {
         FilterChip(state.shot == shot, { actions.onShot(shot) }, { Text(stringResource(shot.label)) })
     }
@@ -264,10 +274,8 @@ private fun NextPose(actions: CameraActions) =
 
 /** @param everything false when the ones used most are shown elsewhere */
 @Composable
-private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips {
-    if (everything) {
-        NextPose(actions)
-    }
+private fun Options(state: CameraState, actions: CameraActions, everything: Boolean = true) = Chips(R.string.menu_help) {
+    if (everything) NextPose(actions)
     FilterChip(state.sampleShown, { actions.onSample(!state.sampleShown) }, { Text(stringResource(R.string.sample)) })
     FilterChip(state.voice, { actions.onVoice(!state.voice) }, { Text(stringResource(R.string.option_voice)) })
     FilterChip(
@@ -275,17 +283,21 @@ private fun Options(state: CameraState, actions: CameraActions, everything: Bool
         { actions.onAutoShutter(!state.autoShutter) },
         { Text(stringResource(R.string.option_auto_shutter)) },
     )
-    state.chatGpt?.let {
-        if (everything && it.connected) AskChatGpt(it, actions.onAskChatGpt)
-        ChatGptAccount(it)
-    }
+    state.chatGpt?.let { if (everything && it.useful) AskChatGpt(it, actions.onAskChatGpt) }
 }
 
 @Composable
-private fun Chips(content: @Composable () -> Unit) {
+private fun SetUp(state: CameraState) = Chips(R.string.menu_set_up) {
+    state.chatGpt?.let { ChatGptAccount(it) }
+    DebugMode()
+}
+
+@Composable
+private fun Chips(title: Int? = null, content: @Composable () -> Unit) = Column {
+    if (title != null) Text(stringResource(title), Modifier.padding(horizontal = 14.dp), color = Quiet, fontSize = 12.sp)
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Arrangement.spacedBy(8.dp, if (title == null) Alignment.CenterHorizontally else Alignment.Start),
     ) { content() }
 }
 

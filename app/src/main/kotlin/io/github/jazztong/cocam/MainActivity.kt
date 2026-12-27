@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,8 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 class MainActivity : ComponentActivity() {
+    /** The smart guide comes first, because most phones have a better camera app than this one. */
+    private var ownCamera by mutableStateOf(false)
     private var allowed by mutableStateOf(false)
     private var refused by mutableStateOf(false)
 
@@ -44,9 +48,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DebugLog.open(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             CoCamTheme {
+                LifecycleResumeEffect(Unit) {
+                    inFront = true
+                    onPauseOrDispose { inFront = false }
+                }
+                if (!ownCamera) {
+                    HomeScreen(onOwnCamera = {
+                        ownCamera = true
+                        if (!allowed) request.launch(Manifest.permission.CAMERA)
+                    })
+                    return@CoCamTheme
+                }
+                BackHandler { ownCamera = false }
                 if (allowed) {
                     CameraScreen()
                 } else {
@@ -56,12 +73,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (!hasCamera() && savedInstanceState == null) request.launch(Manifest.permission.CAMERA)
     }
 
     override fun onResume() {
         super.onResume()
         allowed = hasCamera()
+        visible = true
+        ChatGpt.get(this).goOn()
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
     }
 
     private fun hasCamera() =
@@ -70,6 +93,16 @@ class MainActivity : ComponentActivity() {
     private fun openSettings() = startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
     )
+
+    companion object {
+        /** Whether the user is looking at it. */
+        var visible = false
+            private set
+
+        /** Whether one of its own screens shows, over which there is nothing to guide. */
+        var inFront = false
+            private set
+    }
 }
 
 @Composable

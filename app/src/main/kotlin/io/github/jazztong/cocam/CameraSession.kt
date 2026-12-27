@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -30,11 +31,14 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Brightness
+import io.github.jazztong.cocam.coach.Pace
+import io.github.jazztong.cocam.coach.Sunset
 import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /** Runs the camera and keeps the coach's latest advice as Compose state. */
 class CameraSession(private val context: Context) {
@@ -73,7 +77,7 @@ class CameraSession(private val context: Context) {
     // Its one thread ends by itself when idle.
     private val worker = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue())
         .apply { allowCoreThreadTimeOut(true) }
-    private val detector = PersonDetector(worker)
+    private val detector = PersonDetector(context, worker)
     private val tilt = TiltSensor(context)
 
     private val sameShape = ResolutionSelector.Builder()
@@ -94,6 +98,8 @@ class CameraSession(private val context: Context) {
 
     /** Only touched on [worker]. */
     private var detecting = false
+    private val pace = Pace()
+    private val heat = PhoneHeat(context)
 
     suspend fun start(owner: LifecycleOwner, view: PreviewView) {
         try {
@@ -215,6 +221,18 @@ class CameraSession(private val context: Context) {
             proxy.close()
             return
         }
+        val now = SystemClock.elapsedRealtime()
+        pace.ease = heat.read()
+        val glance = proxy.planes[0].run {
+            Pace.glance { x, y ->
+                buffer.get((y * proxy.height).toInt() * rowStride + (x * proxy.width).toInt() * pixelStride).toInt() and 0xFF
+            }
+        }
+        if (!pace.isDue(glance, now)) {
+            proxy.close()
+            return
+        }
+        pace.looked(glance, now)
         val rotation = proxy.imageInfo.rotationDegrees
         val held = tilt.read(displayRotation)
         val turned = rotation % 180 != 0
@@ -223,11 +241,13 @@ class CameraSession(private val context: Context) {
         val brightness = Brightness.fromLuma(
             luma.buffer, proxy.width, proxy.height, luma.rowStride, luma.pixelStride, rotation,
         )
+        val color = { x: Float, y: Float -> colorOf(proxy, x, y, rotation) }
+        val sunset = Sunset.find(color)
         val time = proxy.imageInfo.timestamp / 1_000_000
         val ratio = zoom
 
         detecting = true
-        detector.detect(InputImage.fromMediaImage(media, rotation)).addOnCompleteListener(DIRECT) { task ->
+        detector.detect(InputImage.fromMediaImage(media, rotation), color, pace.secondaryMs(now)).addOnCompleteListener(DIRECT) { task ->
             detecting = false
             proxy.close()
             if (closed) {
@@ -236,7 +256,7 @@ class CameraSession(private val context: Context) {
             }
             if (!task.isSuccessful) return@addOnCompleteListener
             val next = guide.advise(
-                task.result, brightness, held, time, shape, ratio, zoomRange.endInclusive,
+                task.result, brightness, sunset, held, time, shape, ratio, zoomRange.endInclusive,
             )
             main.execute {
                 advice = next
@@ -244,6 +264,24 @@ class CameraSession(private val context: Context) {
                 rollDeg = held.rollDeg
             }
         }
+    }
+
+    /** The color at a place in the upright picture, from the camera's brightness and color planes. */
+    private fun colorOf(proxy: ImageProxy, x: Float, y: Float, rotation: Int): Int {
+        val (atX, atY) = when (rotation) {
+            90 -> y to 1 - x
+            180 -> 1 - x to 1 - y
+            270 -> 1 - y to x
+            else -> x to y
+        }
+        fun read(plane: Int, width: Int, height: Int) = proxy.planes[plane].run {
+            buffer.get((atY * height).toInt() * rowStride + (atX * width).toInt() * pixelStride).toInt() and 0xFF
+        }
+        val luma = read(0, proxy.width, proxy.height)
+        val u = read(1, proxy.width / 2, proxy.height / 2) - 128
+        val v = read(2, proxy.width / 2, proxy.height / 2) - 128
+        fun channel(value: Float) = value.roundToInt().coerceIn(0, 255)
+        return channel(luma + 1.402f * v) shl 16 or (channel(luma - 0.344f * u - 0.714f * v) shl 8) or channel(luma + 1.772f * u)
     }
 
     private companion object {

@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,10 +27,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.jazztong.cocam.cloud.wishFor
+import io.github.jazztong.cocam.coach.KeptPicture
 import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -75,6 +79,7 @@ fun CameraScreen() {
     }
 
     val chatGpt = remember { ChatGpt.get(context) }
+    val scope = rememberCoroutineScope()
     val startGuide = rememberGuideStarter()
     var sample by remember { mutableStateOf<Sample?>(null) }
     val advice = session.advice
@@ -107,18 +112,37 @@ fun CameraScreen() {
         }
     }
 
+    LaunchedEffect(DebugLog.on) {
+        while (DebugLog.on) {
+            delay(500)
+            session.advice?.let {
+                DebugLog.saw(it, resources.instruction(it), "own camera, zoom ${session.zoom}, roll ${session.rollDeg}", previewView::getBitmap)
+            }
+        }
+    }
+
     val timing = remember { SampleTiming() }
     var thumbShown by rememberSaveable { mutableStateOf(true) }
     var thumb by remember { mutableStateOf<Sample?>(null) }
+    // What ChatGPT made stays while the camera is in the same place, because it takes a while and costs usage.
+    var made by remember { mutableStateOf<Sample?>(null) }
+    var kept by remember { mutableStateOf<KeptPicture?>(null) }
     LaunchedEffect(thumbShown, sample == null) {
         if (!thumbShown) {
             thumb = null
+            made = null
+            chatGpt.pictures.forget()
             timing.forget()
         }
         while (thumbShown && sample == null) {
             delay(400)
             val now = session.advice ?: continue
             val picture = previewView.bitmap ?: continue
+            if (made != null) {
+                if (kept?.outdated(lookOf(picture), SystemClock.elapsedRealtime()) != true) continue
+                made = null
+                timing.forget()
+            }
             if (timing.due(now, lookOf(picture), SystemClock.elapsedRealtime())) {
                 thumb = withContext(Dispatchers.Default) { samplePhoto(picture, now) }?.let { Sample(it, now) }
                 if (thumb == null) timing.forget()
@@ -141,7 +165,7 @@ fun CameraScreen() {
             saving = session.saving,
             notice = session.notice,
             chatGpt = chatGpt,
-            sample = thumb,
+            sample = made ?: thumb,
             sampleShown = thumbShown,
         ),
         actions = CameraActions(
@@ -160,10 +184,23 @@ fun CameraScreen() {
                 chatGpt.ask(previewView.bitmap, session.guide) {
                     thumbShown = true
                     timing.forget()
+                    if (chatGpt.pictures.drawing) scope.launch {
+                        // The guide needs a few pictures to follow the new plan.
+                        delay(PLAN_MS)
+                        val now = session.advice ?: return@launch
+                        made = null
+                        val picture = previewView.bitmap
+                        val asked = SystemClock.elapsedRealtime()
+                        chatGpt.pictures.draw(picture, wishFor(now)) {
+                            kept = picture?.let { from -> KeptPicture(lookOf(from), asked) }
+                            made = Sample(it, now, byChatGpt = true)
+                            thumbShown = true
+                        }
+                    }
                 }
             },
             onSample = { thumbShown = it },
-            onOpenSample = { sample = thumb },
+            onOpenSample = { sample = made ?: thumb },
             onOpenPhoto = { session.lastPhoto?.let { openPhoto(context, it) } },
         ),
         preview = { AndroidView({ previewView }, Modifier.fillMaxSize()) },
@@ -174,11 +211,14 @@ fun CameraScreen() {
     }
 }
 
+/** Until the guide follows a new plan. */
+const val PLAN_MS = 1500L
+
 /** The zoom that puts the photographer at a flattering distance for each shot. */
 private fun suggestedZoom(shot: Shot) = when (shot) {
     Shot.CLOSE_UP -> 3f
     Shot.SCENIC, Shot.FULL_BODY, Shot.HALF_BODY -> 2f
-    Shot.AUTO, Shot.VIEW, Shot.UPPER_BODY, Shot.GROUP -> 1f
+    Shot.AUTO, Shot.VIEW, Shot.SEATED, Shot.UPPER_BODY, Shot.GROUP -> 1f
 }
 
 /** A display listener, because turning a phone upside down changes nothing else. */

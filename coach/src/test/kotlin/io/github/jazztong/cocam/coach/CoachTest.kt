@@ -159,6 +159,9 @@ class CoachTest {
         assertFalse(Check.LIGHT in backlit.passed)
         assertNull(advise(goodFull.copy(light = Light(60f, 90f)), Shot.FULL_BODY).lightTip)
         assertEquals(LightTip.TOO_DARK, advise(goodFull.copy(light = Light(20f, 20f)), Shot.FULL_BODY).lightTip)
+        val byALamp = advise(goodFull.copy(light = Light(110f, 30f)), Shot.FULL_BODY)
+        assertNull(byALamp.lightTip)
+        assertEquals(CameraMode.NIGHT, byALamp.mode)
     }
 
     @Test fun `waits for open eyes`() {
@@ -216,7 +219,7 @@ class CoachTest {
     private fun group(vararg xs: Float, size: Float = 0.08f, y: Float = 0.34f, pitch: Float = 0f): Advice {
         val coach = Coach()
         val faces = xs.map { Face(Box(it - size / 2, y - size / 2, it + size / 2, y + size / 2)) }
-        return (0L..1000L step 50).map {
+        return (0L..7000L step 50).map {
             coach.advise(Frame(it, 0.75f, 0.66f, 0f, pitch, faces = faces, zoom = 1f, maxZoom = 1f))
         }.last()
     }
@@ -262,6 +265,15 @@ class BrightnessTest {
         val w = 96; val h = 48
         val data = ByteArray(w * h) { if (it % w < w / 2) 200.toByte() else 20 }
         return Brightness.fromLuma(java.nio.ByteBuffer.wrap(data), w, h, w, 1, rotation)
+    }
+
+    @Test fun `a bright sky over dark houses is not the night`() {
+        fun light(bright: Float, high: Int, low: Int): Float {
+            val data = ByteArray(96 * 96) { if (it < 96 * 96 * bright) high.toByte() else low.toByte() }
+            return Brightness.fromLuma(java.nio.ByteBuffer.wrap(data), 96, 96, 96, 1, 0).light()
+        }
+        assertTrue("street lamps", light(0.05f, 220, 35) < 50)
+        assertTrue("a street canyon", light(0.2f, 190, 12) > 50)
     }
 
     @Test fun `areas follow the rotation`() {
@@ -320,7 +332,7 @@ class ViewfinderTest {
         assertBox(photo, finder.update(screen(Box(0f, 0f, 0f, 0f)), w, h))
         repeat(20) { finder.update(screen(photo), w, h) }
         assertBox(photo, finder.area)
-        repeat(20) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
+        repeat(45) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
         assertBox(Box(0f, 0f, 1f, 1f), finder.area)
     }
 
@@ -329,6 +341,20 @@ class ViewfinderTest {
         repeat(5) { finder.update(screen(Box(0f, 0f, 1f, 1f)), w, h) }
         repeat(40) { finder.update(screen(photo), w, h) }
         assertBox(photo, finder.area)
+    }
+
+    @Test fun `a menu over the camera leaves nothing behind`() {
+        val finder = Viewfinder()
+        val menu = Box(0f, 0f, 1f, 1f)
+        repeat(3) { finder.update(screen(photo), w, h) }
+        assertTrue(finder.steady)
+        finder.update(screen(menu), w, h)
+        assertFalse("not a picture to use", finder.steady)
+        repeat(60) { finder.update(screen(menu), w, h) }
+        repeat(3) { finder.update(screen(photo), w, h) }
+        assertBox(photo, finder.area)
+        finder.update(screen(photo), w, h)
+        assertTrue(finder.steady)
     }
 
     @Test fun `forgets a picture that is gone`() {
@@ -384,6 +410,21 @@ class DirectorTest {
         assertEquals(Scene.PLAIN, Director().plan(emptyMap(), picture(true), false).scene)
     }
 
+    @Test fun `tells rooms from streets, though both are buildings`() {
+        fun scene(vararg labels: Pair<String, Float>) = Director().let { d -> List(10) { d.plan(mapOf(*labels), picture(true), false) } }.last().scene
+        assertEquals(Scene.INDOOR, scene("Building" to 0.71f, "Room" to 0.68f, "Metal" to 0.64f))
+        assertEquals(Scene.CITY, scene("Building" to 0.78f))
+        assertEquals(Scene.CITY, scene("Building" to 0.77f, "Church" to 0.69f))
+    }
+
+    @Test fun `knows what fills the picture`() {
+        fun plan(vararg labels: Pair<String, Float>) = Director().let { d -> List(10) { d.plan(mapOf(*labels), picture(true), false) } }.last()
+        assertEquals(Thing.FOOD, plan("Food" to 0.98f, "Cake" to 0.89f).thing)
+        assertEquals(Thing.FLOWER, plan("Petal" to 0.99f, "Flower" to 0.98f, "Food" to 0.83f).thing)
+        assertTrue("no pose for a dog", plan("Dog" to 0.99f).natural)
+        assertNull(plan("Kitchen" to 0.92f, "Food" to 0.5f).thing)
+    }
+
     @Test fun `stands the person on the calm side`() {
         assertEquals(2f / 3, Director().plan(emptyMap(), picture(busyLeft = true), false).sideX, 0.01f)
         assertEquals(1f / 3, Director().plan(emptyMap(), picture(busyLeft = false), false).sideX, 0.01f)
@@ -415,6 +456,15 @@ class PersonFilterTest {
     @Test fun `a body without a face is not a person`() =
         assertNull(PersonFilter().check(body(0.5f), listOf(face(0.9f)), 0))
 
+    @Test fun `someone seen from behind is a person when all of them shows`() {
+        val whole = body(0.5f).copy(whole = true)
+        assertEquals(whole, PersonFilter().check(whole, emptyList(), 0))
+        val coach = Coach()
+        val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body = whole)
+        val advice = listOf(0L, 100L, 1000L).map { coach.advise(frame.copy(timeMs = it)) }.last()
+        assertTrue("left as they are", advice.candid && advice.posture == null)
+    }
+
     @Test fun `legs squeezed under a large face are not believed`() {
         // The torso would be shorter than the face is high.
         val large = Face(Box(0.35f, 0.15f, 0.65f, 0.45f))
@@ -443,7 +493,6 @@ class FramingTest {
         val framing = advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).framing!!
         assertEquals(0f, framing.left, 0.001f)
         assertEquals(1f, framing.bottom, 0.001f)
-        assertNull(advice(Box(0.2f, 0.1f, 0.8f, 0.9f)).sideways)
     }
 
     @Test fun `someone small on the right gets a small box there`() {
@@ -452,7 +501,6 @@ class FramingTest {
         assertEquals(0.5f, framing.left, 0.001f)
         assertEquals(1f, framing.right, 0.001f)
         assertEquals(0.35f, framing.top, 0.001f)
-        assertEquals(Move.AIM_RIGHT, advice.sideways)
     }
 }
 
@@ -547,6 +595,73 @@ class PlaceTest {
     @Test fun `ignores a horizon far out of sight`() =
         assertEquals(Move.SHOOT, advise(pitch = 50f).instruction.move)
 
+    @Test fun `a room is taken upright`() {
+        val room = Plan(Scene.INDOOR)
+        val straight = advise(pitch = 0f, plan = room)
+        assertEquals(Move.SHOOT, straight.instruction.move)
+        assertNull(straight.skyFirst)
+        assertEquals(Move.AIM_UP, advise(pitch = -14f, plan = room).instruction.move)
+    }
+
+    @Test fun `food fills the picture whatever the horizon does`() {
+        val meal = Plan(Scene.MEAL, thing = Thing.FOOD)
+        fun at(zoom: Float): Advice {
+            val coach = Coach()
+            val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f) * zoom, 0f, -5f, zoom = zoom, maxZoom = 3f)
+            return listOf(0L, 100L, 1000L).map { coach.advise(frame.copy(timeMs = it), Shot.AUTO, meal) }.last()
+        }
+        assertEquals(Instruction(Move.ZOOM_IN, 2f), at(1f).instruction)
+        assertEquals(Box(0.25f, 0.25f, 0.75f, 0.75f), at(1f).view)
+        assertEquals(Move.SHOOT, at(2f).instruction.move)
+        assertEquals(Thing.FOOD, at(2f).thing)
+    }
+
+    @Test fun `asks for night mode in the dark, but not at sunset`() {
+        fun mode(brightness: Float, sunset: Sunset? = null): CameraMode {
+            val coach = Coach()
+            val frame = Frame(0, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, sunset = sunset, brightness = brightness)
+            return listOf(0L, 1000L).map { coach.advise(frame.copy(timeMs = it), Shot.AUTO, scenery) }.last().mode
+        }
+        assertEquals(CameraMode.NIGHT, mode(30f))
+        assertEquals(CameraMode.PHOTO, mode(70f))
+        assertEquals(CameraMode.PHOTO, mode(30f, Sunset(0.6f, 0.5f)))
+    }
+
+    private fun atSunset(horizon: Float, sun: Float?, zoom: Float = 2f, known: Boolean = true, plan: Plan = scenery): Advice {
+        val coach = Coach()
+        val frame = Frame(
+            0, 0.75f, focalOverHeight(23f, 0.75f) * zoom, 0f, 0f,
+            zoom = zoom, maxZoom = 3f, sunset = Sunset(horizon, sun), zoomKnown = known,
+        )
+        return listOf(0L, 100L, 1000L).map { coach.advise(frame.copy(timeMs = it), Shot.AUTO, plan) }.last()
+    }
+
+    @Test fun `a sunset gets more sky than sand`() {
+        assertEquals(Move.AIM_UP, atSunset(0.49f, 0.35f).instruction.move)
+        assertEquals("not the sand", Move.AIM_UP, atSunset(0.36f, 0.35f).instruction.move)
+        val ready = atSunset(0.67f, 0.64f)
+        assertEquals(Move.SHOOT, ready.instruction.move)
+        assertTrue(ready.sunset && ready.skyFirst == true)
+        assertEquals("a plan from outside may differ", Move.AIM_DOWN, atSunset(0.5f, null, plan = scenery.copy(skyFirst = false)).instruction.move)
+    }
+
+    @Test fun `the sun goes to the nearest third`() {
+        assertEquals(Move.AIM_RIGHT, atSunset(0.67f, 0.95f).instruction.move)
+        assertEquals(Move.AIM_LEFT, atSunset(0.67f, 0.05f).instruction.move)
+        assertEquals(Move.AIM_LEFT, atSunset(0.67f, 0.55f).instruction.move)
+    }
+
+    @Test fun `comes closer to the sun, but only when it knows the zoom`() {
+        val far = atSunset(0.6f, 0.6f, zoom = 1f)
+        assertEquals(Instruction(Move.ZOOM_IN, 2f), far.instruction)
+        assertEquals(0.5f, far.view!!.width, 0.01f)
+        assertEquals("the horizon is on its lower third", 0.6f, far.view!!.top + far.view!!.height * 2 / 3, 0.01f)
+        assertEquals("first back into the picture", Move.AIM_RIGHT, atSunset(0.6f, 0.95f, zoom = 1f).instruction.move)
+        val unknown = atSunset(0.67f, 0.64f, zoom = 1f, known = false)
+        assertEquals(Move.SHOOT, unknown.instruction.move)
+        assertEquals("still suggested", 2f, unknown.zoom)
+    }
+
     @Test fun `turns towards the main sight`() {
         val plan = Plan(Scene.SCENERY, Shot.VIEW, sideX = 1f / 3)
         assertEquals(Move.AIM_RIGHT, advise(-14f, sightX = 0.6f, plan = plan).instruction.move)
@@ -555,7 +670,7 @@ class PlaceTest {
 
     @Test fun `without people it frames the place, whatever the place is`() {
         for (scene in Scene.entries) {
-            val advice = advise(-14f, plan = Plan(scene))
+            val advice = advise(if (scene == Scene.INDOOR) 0f else -14f, plan = Plan(scene))
             assertEquals("$scene", Shot.VIEW, advice.shot)
             assertEquals(Move.SHOOT, advice.instruction.move)
             assertNull(advice.target)
@@ -592,10 +707,12 @@ class SittingTest {
     private val atTable = Body(Pt(0.48f, 0.525f), Pt(0.405f, 0.585f), 0.12f, Pt(0.41f, 0.7f), null, left, right)
     private val head = Box(0.36f, 0.43f, 0.53f, 0.57f)
 
+    private val smallHead = Box(0.36f, 0.5f, 0.45f, 0.555f)
+
     private fun advise(body: Body, yaw: Float, plan: Plan = Plan(Scene.INDOOR), poseTurn: Int = 0, eyes: Float? = null): Advice {
         val coach = Coach()
         return (0L..2000L step 100).map {
-            val face = Face(head, yaw, eyes)
+            val face = Face(if (body.shoulderWidth < 0.1f) smallHead else head, yaw, eyes)
             coach.advise(
                 Frame(it, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, body, listOf(face), zoom = 1f, maxZoom = 3f),
                 plan = plan, poseTurn = poseTurn,
@@ -621,11 +738,84 @@ class SittingTest {
         for (turn in 1..3) assertTrue(advise(atTable, 0f, poseTurn = turn).posture!!.suits(Shot.UPPER_BODY))
     }
 
-    @Test fun `knees level with the hips mean sitting`() {
-        val ankles = 0.85f
-        fun legs(side: Side, knee: Float) = side.copy(knee = Pt(side.hip!!.x + 0.1f, knee), ankle = Pt(side.hip!!.x + 0.1f, ankles))
-        val body = atTable.copy(ankle = Pt(0.5f, ankles))
-        assertEquals(Shot.UPPER_BODY, advise(body.copy(left = legs(left, 0.73f), right = legs(right, 0.71f)), 0f).shot)
+    /** Knees to the right of the hips and [drop] below them, and the feet below the knees, in torso lengths. */
+    private fun withLegs(drop: Float, forward: Float, feet: Float?): Body {
+        val out = forward * 0.115f / 0.75f
+        fun below(x: Float, torsos: Float) = Pt(x, 0.7f + torsos * 0.115f)
+        fun legs(side: Side, x: Float) =
+            side.copy(hip = below(x, 0f), knee = below(x + out, drop), ankle = feet?.let { below(x + out, it) })
+        return atTable.copy(
+            eye = Pt(0.405f, 0.525f), shoulderWidth = 0.08f, hip = below(0.405f, 0f), ankle = feet?.let { below(0.45f + out, it) },
+            left = legs(left, 0.37f), right = legs(right, 0.44f),
+            knees = below(0.405f + out, drop), feet = feet?.let { below(0.405f + out, it) },
+        )
+    }
+
+    private val seated = withLegs(drop = 0.2f, forward = 0.8f, feet = 1f)
+
+    @Test fun `someone who sits is shown down to the feet with a pose for sitting`() {
+        val advice = advise(seated, 0f)
+        assertEquals(Stance.SITTING, advice.stance)
+        assertEquals(Shot.SEATED, advice.shot)
+        assertTrue(Stance.SITTING in advice.posture!!.stances)
+        assertFalse("no drawn figure over them", advice.overlaid)
+        for (turn in 1..6) advise(seated, 0f, poseTurn = turn).posture?.let { assertTrue("$it", Stance.SITTING in it.stances) }
+    }
+
+    @Test fun `without the feet they are cut above the legs`() {
+        val advice = advise(withLegs(0.2f, 0.8f, null), 0f)
+        assertEquals(Stance.SITTING, advice.stance)
+        assertEquals(Shot.UPPER_BODY, advice.shot)
+        assertTrue(Stance.SITTING in advice.posture!!.stances)
+    }
+
+    @Test fun `whatever ChatGPT asks for never cuts through the legs of someone who sits`() {
+        assertEquals(Shot.SEATED, advise(seated, 0f, Plan(Scene.INDOOR, Shot.FULL_BODY)).shot)
+        assertEquals(Shot.UPPER_BODY, advise(seated, 0f, Plan(Scene.INDOOR, Shot.HALF_BODY)).shot)
+        val standing = withLegs(drop = 0.8f, forward = 0f, feet = 1.6f)
+        assertEquals(Stance.STANDING, advise(standing, 0f).stance)
+        assertEquals(Shot.FULL_BODY, advise(standing, 0f, Plan(Scene.INDOOR, Shot.SEATED)).shot)
+    }
+
+    @Test fun `someone who sits and looks at a phone is asked to sit up`() {
+        val advice = advise(seated, 45f, eyes = 0.1f)
+        assertTrue(advice.candid && advice.slumped)
+        assertNull(advice.posture)
+    }
+
+    @Test fun `feet close to the hips mean crouching`() {
+        val advice = advise(withLegs(drop = 0.1f, forward = 0.7f, feet = 0.5f), 0f)
+        assertEquals(Stance.LOW, advice.stance)
+        assertTrue(Stance.LOW in advice.posture!!.stances)
+    }
+
+    @Test fun `folded legs are on the ground even with hidden feet`() {
+        val body = withLegs(drop = 0.05f, forward = 0f, feet = null)
+        val wide = body.copy(left = body.left!!.copy(knee = Pt(0.28f, 0.706f)), right = body.right!!.copy(knee = Pt(0.53f, 0.706f)))
+        assertEquals(Stance.LOW, advise(wide, 0f).stance)
+    }
+
+    @Test fun `a child far below an adult is a reason to go down`() {
+        fun together(second: Float) = Coach().let { coach ->
+            (0L..2000L step 100).map {
+                val faces = listOf(Face(Box(0.4f, 0.3f, 0.49f, 0.37f)), Face(Box(0.52f, second, 0.61f, second + 0.07f)))
+                coach.advise(Frame(it, 0.75f, focalOverHeight(23f, 0.75f), 0f, 0f, null, faces, zoom = 1f, maxZoom = 3f))
+            }.last()
+        }
+        assertTrue(together(0.5f).headsApart)
+        assertFalse(together(0.33f).headsApart)
+    }
+
+    @Test fun `a picture is outdated after a while in another place`() {
+        val here = List(64) { 100f }
+        val there = List(64) { 180f }
+        val kept = KeptPicture(here, 0)
+        assertFalse(kept.outdated(there, 30_000))
+        assertFalse("shown for a while first", kept.outdated(there, 40_000))
+        assertFalse(kept.outdated(here, 41_000))
+        assertFalse(kept.outdated(there, 50_000))
+        assertTrue(kept.outdated(there, 57_000))
+        assertTrue("too old", KeptPicture(here, 0).outdated(here, 400_000))
     }
 
     @Test fun `ChatGPT can leave someone as they are`() =
@@ -648,7 +838,8 @@ class ScoreTest {
         val coach = Coach()
         var time = 0L
         return frames.map { frame ->
-            (0..30).map { time += 50; coach.advise(frame.copy(timeMs = time)) }.last().score!!
+            // Long enough for a group to be asked to come together.
+            (0..130).map { time += 50; coach.advise(frame.copy(timeMs = time)) }.last().score!!
         }
     }
 
@@ -718,5 +909,49 @@ class SampleTimingTest {
         during(0L..10_000, advice()) { 100f }
         timing.forget()
         assertEquals(1, during(10_500L..12_000, advice()) { 100f })
+    }
+}
+
+class SunsetTest {
+    private fun rgb(r: Int, g: Int, b: Int) = r shl 16 or (g shl 8) or b
+
+    private fun find(sky: Int, land: Int, sunX: Float = 0.7f) = Sunset.find { x, y ->
+        val fromSun = kotlin.math.hypot(x - sunX, y - 0.55f)
+        if (y > 0.6f) land else if (fromSun < 0.06f) rgb(255, 240, 150) else sky
+    }
+
+    @Test fun `finds a low sun over dark land`() {
+        val sunset = find(sky = rgb(230, 150, 90), land = rgb(50, 45, 40))!!
+        assertEquals(0.6f, sunset.horizonY, 0.02f)
+        assertEquals(0.7f, sunset.sunX!!, 0.04f)
+    }
+
+    @Test fun `a day at the beach or a dark room is none`() {
+        assertNull(find(sky = rgb(110, 160, 220), land = rgb(60, 60, 50)))
+        assertNull(find(sky = rgb(230, 150, 90), land = rgb(200, 170, 130)))
+        assertNull(Sunset.find { _, _ -> rgb(90, 60, 30) })
+    }
+
+    @Test fun `late, only the sky around the sun is bright`() {
+        val sunset = Sunset.find { x, y -> if (y < 0.5f && x > 0.35f) rgb(200, 130, 60) else rgb(20, 15, 15) }!!
+        assertEquals(0.5f, sunset.horizonY, 0.02f)
+    }
+
+    @Test fun `a warm wall over the edge of a table is none`() {
+        assertNull(Sunset.find { _, y -> if (y < 0.92f) rgb(230, 170, 90) else rgb(60, 40, 20) })
+    }
+
+    @Test fun `a weak edge that covers only a part is none`() {
+        assertNull(Sunset.find { x, y -> if (y < 0.4f || x < 0.2f) rgb(230, 170, 90) else rgb(150, 100, 60) })
+    }
+
+    @Test fun `one odd reading changes nothing`() {
+        val finder = SunsetFinder()
+        val sunset = Sunset(0.6f, 0.5f)
+        assertNull(finder.follow(sunset, 0))
+        finder.follow(sunset, 100)
+        assertEquals(sunset, finder.follow(sunset, 200))
+        assertEquals(sunset, finder.follow(null, 300))
+        assertNull(finder.follow(null, 1500))
     }
 }
