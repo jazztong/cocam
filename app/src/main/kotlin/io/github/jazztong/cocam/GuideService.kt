@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.hardware.camera2.CameraManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -43,6 +44,7 @@ import io.github.jazztong.cocam.coach.Operator
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Panel
 import io.github.jazztong.cocam.coach.KeptPicture
+import io.github.jazztong.cocam.coach.Presence
 import io.github.jazztong.cocam.coach.SampleTiming
 import io.github.jazztong.cocam.coach.Shot
 import java.util.Locale
@@ -75,6 +77,29 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
 
     /** Whether the menu is open. It covers the picture, so the guide waits meanwhile. */
     private var menu by mutableStateOf(false)
+
+    /** Whether no camera is in front, which hides everything. So it starts, until it is known. */
+    @Volatile private var away = true
+    private var presence = Presence()
+
+    /** Whether the app in front is a camera app, as far as the camera control can tell. */
+    @Volatile private var cameraApp: Boolean? = null
+
+    /** The cameras that some app has open. */
+    private val openCameras = mutableSetOf<String>()
+    private val cameras by lazy { getSystemService(CameraManager::class.java) }
+    private val cameraUse = object : CameraManager.AvailabilityCallback() {
+        override fun onCameraAvailable(id: String) {
+            openCameras -= id
+        }
+
+        override fun onCameraUnavailable(id: String) {
+            openCameras += id
+        }
+    }
+
+    /** What is hidden for a moment to get a clean picture. */
+    private var hiding = emptyList<View>()
 
     /** Since when no camera picture was on the screen, null while there is one. */
     private var lostMs: Long? = null
@@ -148,8 +173,10 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         reader = ScreenReader(this, projection, tilt, mainLensMm(this)) { main.post { show(it) } }
         tilt.start()
         displays.registerDisplayListener(screenChanges, main)
+        cameras.registerAvailabilityCallback(cameraUse, main)
         measure()
         showWindows()
+        arrange()
         main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
         DebugLog.note("Smart guide started, lens ${mainLensMm(this)} mm")
         val operator = Operator()
@@ -158,7 +185,41 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         }
     }
 
+    /** Hides the guide and lets the phone rest while no camera is in front, and brings it back with the camera. */
+    private fun attend() {
+        presence.ownScreen = MainActivity.inFront
+        presence.inUse = openCameras.isNotEmpty()
+        presence.cameraApp = if (CameraControl.alsoCamera != null) true else cameraApp
+        val now = presence.isAway(SystemClock.elapsedRealtime())
+        DebugLog.noteChange(
+            "In front", "own screen ${presence.ownScreen}, cameras open $openCameras, camera app ${presence.cameraApp}, guide hidden $now",
+        )
+        if (away != now) {
+            away = now
+            reader?.rest(now)
+            if (now) {
+                tilt.stop()
+                seen = null
+                closeSample()
+                open(menu = false)
+            } else {
+                tilt.start()
+            }
+            arrange()
+        }
+        if (now) stopWhenForgotten(found = false)
+    }
+
+    private fun arrange() {
+        for (view in listOfNotNull(guide, thumb, card)) {
+            // The guide and the small picture would lie on top of the menu.
+            val shows = !away && view !in hiding && (!menu || view === card)
+            view.visibility = if (shows) View.VISIBLE else View.INVISIBLE
+        }
+    }
+
     private fun show(advice: ScreenAdvice?) {
+        if (away) return
         seen = advice
         val reader = reader ?: return
         stopWhenForgotten(advice != null)
@@ -189,14 +250,14 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun open(menu: Boolean) {
         this.menu = menu
         reader?.paused = menu
-        // They would lie on top of it.
-        listOfNotNull(guide, thumb).forEach { it.visibility = if (menu) View.INVISIBLE else View.VISIBLE }
+        arrange()
     }
 
     /** Sets the mode and zoom in the camera app, and keeps up with the zoom chosen there. */
     private fun operate(operator: Operator) {
-        if (reader?.paused != false) return
         val control = CameraControl.running
+        cameraApp = control?.seesCamera()
+        if (away || reader?.paused != false) return
         if (control == null) {
             DebugLog.noteChange("Camera control", "not turned on")
             return
@@ -262,6 +323,12 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         operating?.shutdown()
         operating = null
         displays.unregisterDisplayListener(screenChanges)
+        cameras.unregisterAvailabilityCallback(cameraUse)
+        openCameras.clear()
+        presence = Presence()
+        cameraApp = null
+        away = true
+        hiding = emptyList()
         tilt.stop()
         reader?.close()
         reader = null
@@ -396,6 +463,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private fun refreshThumb() {
         val reader = reader ?: return
         main.postDelayed(::refreshThumb, SAMPLE, TICK_MS)
+        attend()
         if (!thumbWanted && made == null || taking || sample != null || menu) return
         val now = seen
         if (now == null) {
@@ -467,8 +535,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         taking = true
         val area = seen?.area
         val onPicture = card.takeIf { area != null && (reader.covered?.endInclusive ?: 0f) > area.top + 0.01f }
-        val hidden = listOfNotNull(guide, thumb, onPicture)
-        hidden.forEach { it.visibility = View.INVISIBLE }
+        hiding = listOfNotNull(guide, thumb, onPicture)
+        arrange()
         val since = SystemClock.elapsedRealtime()
         fun whenClean() {
             val waited = SystemClock.elapsedRealtime() - since
@@ -479,7 +547,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
             }
             val from = seen.takeIf { reader.clear }
             val picture = reader.picture()
-            hidden.forEach { it.visibility = if (menu && it !== card) View.INVISIBLE else View.VISIBLE }
+            hiding = emptyList()
+            arrange()
             use(from, picture)
         }
         whenClean()
@@ -534,12 +603,14 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         val params = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
             .apply { height = WindowManager.LayoutParams.MATCH_PARENT }
         sample = compose {
-            SampleScreen(shown) {
-                sample?.let(windows::removeView)
-                sample = null
-                reader.paused = false
-            }
+            SampleScreen(shown, ::closeSample)
         }.also { windows.addView(it, params) }
+    }
+
+    private fun closeSample() {
+        sample?.let(windows::removeView)
+        sample = null
+        reader?.paused = false
     }
 
     /** Tells the reader which rows of the screen the card hides. */
@@ -584,7 +655,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     companion object {
-        var running = false
+        var running by mutableStateOf(false)
             private set
 
         /**

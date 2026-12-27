@@ -75,6 +75,18 @@ class ScreenReader(
     /** Set while something of this app covers the camera's picture. */
     @Volatile var paused = false
 
+    /** Set while no camera is in front. Then the phone does not even copy its screen. */
+    fun rest(away: Boolean) = handler.post {
+        if (closed || resting == away) return@post
+        resting = away
+        newest?.close()
+        newest = null
+        clear = false
+        if (away) lastSeen = null
+        display?.surface = if (away) null else reader?.surface
+        if (!away) pace.wake(SystemClock.elapsedRealtime())
+    }
+
     val guide = Guide(lensMm, drawsOnPicture = true)
     @Volatile var zoom = 1f
 
@@ -99,6 +111,7 @@ class ScreenReader(
     private var display: VirtualDisplay? = null
     private var detecting = false
     private var closed = false
+    private var resting = false
     private var lastMs = 0L
     private var glancedMs = 0L
     private val pace = Pace()
@@ -130,7 +143,7 @@ class ScreenReader(
         } else {
             // Android allows one virtual display per consent, so it is resized and never recreated.
             current.resize(width, height, dpi)
-            current.surface = next.surface
+            current.surface = if (resting) null else next.surface
         }
         newest?.close()
         newest = null
@@ -157,7 +170,7 @@ class ScreenReader(
         val image = source.acquireLatestImage() ?: return
         newest?.close()
         newest = null
-        if (paused) {
+        if (paused || resting) {
             image.close()
             return
         }

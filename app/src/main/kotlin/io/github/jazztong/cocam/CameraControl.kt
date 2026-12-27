@@ -97,6 +97,14 @@ class CameraControl : AccessibilityService() {
         "clickable".takeIf { node.isClickable }, "chosen".takeIf { node.isSelected || node.isChecked }, DebugLog.textOf(box),
     ).joinToString(" ")
 
+    /** Whether a camera app is on the screen, null when Android does not tell which apps are. */
+    fun seesCamera(): Boolean? {
+        if (Build.VERSION.SDK_INT >= 33) clearCache()
+        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { it.root?.packageName?.toString() } - packageName
+        return if (apps.isEmpty()) null else apps.any { it in cameras }
+    }
+
     /** Whether the phone's own quick settings or notifications were pulled over the camera. */
     fun isCovered(): Boolean {
         val screen = windows.maxOfOrNull { window -> Rect().also(window::getBoundsInScreen).height() } ?: return false
@@ -134,6 +142,7 @@ class CameraControl : AccessibilityService() {
             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
+        /** An app to take for a camera app. */
         @VisibleForTesting
         @Volatile var alsoCamera: String? = null
 

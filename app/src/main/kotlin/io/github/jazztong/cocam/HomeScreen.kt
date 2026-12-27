@@ -62,7 +62,11 @@ fun HomeScreen(onOwnCamera: () -> Unit) {
             Text(stringResource(R.string.app_name), fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.home_intro), color = Quiet, fontSize = 17.sp, lineHeight = 24.sp)
             Button(start, Modifier.fillMaxWidth().padding(top = 8.dp).height(64.dp), shape = RoundedCornerShape(20.dp)) {
-                Text(stringResource(R.string.home_start), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                val name = if (GuideService.running) R.string.home_back else R.string.home_start
+                Text(stringResource(name), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+            if (GuideService.running) {
+                TextButton({ GuideService.stop(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_stop)) }
             }
             val kept = stringResource(if (DebugLog.on) R.string.guide_debug else R.string.guide_private)
             Text(stringResource(R.string.home_reads, kept), color = Quiet, fontSize = 13.sp, lineHeight = 18.sp)

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 class MainActivity : ComponentActivity() {
     /** The smart guide comes first, because most phones have a better camera app than this one. */
@@ -51,6 +52,10 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             CoCamTheme {
+                LifecycleResumeEffect(Unit) {
+                    inFront = true
+                    onPauseOrDispose { inFront = false }
+                }
                 if (!ownCamera) {
                     HomeScreen(onOwnCamera = {
                         ownCamera = true
@@ -92,6 +97,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Whether the user is looking at it. */
         var visible = false
+            private set
+
+        /** Whether one of its own screens shows, over which there is nothing to guide. */
+        var inFront = false
             private set
     }
 }

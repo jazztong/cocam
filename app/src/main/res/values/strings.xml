@@ -162,6 +162,7 @@
     <string name="smart_guide">Smart\nguide</string>
     <string name="home_intro">Tells you how to take a great photo, right on top of your phone\'s own camera.</string>
     <string name="home_start">Start guiding</string>
+    <string name="home_back">Back to the camera</string>
     <string name="home_reads">Android asks you first, because Co Cam reads the screen to see what your camera sees. %1$s</string>
     <string name="home_overlay">Show on top of your camera</string>
     <string name="home_overlay_why">Needed for the guide</string>

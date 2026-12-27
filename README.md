@@ -80,7 +80,7 @@ Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while 
 
 ### Battery
 
-The guide looks at the picture five times a second while the view changes, and about once a second while it stays the same. It looks even less often when the phone reports that it is getting warm, or saves its battery.
+The guide looks at the picture five times a second while the view changes, and about once a second while it stays the same. It looks even less often when the phone reports that it is getting warm, or saves its battery. When you leave the camera for another app, the guide hides and stops looking, and it comes back with the camera. After five minutes without a camera it stops.
 
 ### Debug mode
 

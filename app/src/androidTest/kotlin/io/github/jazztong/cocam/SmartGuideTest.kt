@@ -72,7 +72,10 @@ class SmartGuideTest {
     }
 
     @After
-    fun stop() = GuideService.stop(instrumentation.targetContext)
+    fun stop() {
+        CameraControl.alsoCamera = null
+        GuideService.stop(instrumentation.targetContext)
+    }
 
     private var cardTexts = emptyList<String>()
 
@@ -107,8 +110,24 @@ class SmartGuideTest {
             saveScreenshot("guide_over_camera")
         }
 
+        // Over anything else it is in the way.
+        val card = By.desc("Guide menu")
+        assertNotNull("guide shows over the camera", device.wait(Until.findObject(card), 5_000))
+        device.pressHome()
+        assertTrue("guide hides over another app", device.wait(Until.gone(card), 15_000))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val back = device.wait(Until.findObject(By.text("Back to the camera")), 20_000)
+            assertNotNull("can stop from there", device.findObject(By.text("Stop guide")))
+            Thread.sleep(3_000)
+            assertFalse("guide hides over Co Cam", device.hasObject(card))
+            saveScreenshot("guide_away")
+            back.click()
+            assertNotNull("guide comes back with the camera", device.wait(Until.findObject(card), 20_000))
+        }
+
         // Then something laid out like a camera app, with a person in its picture.
         val photo = testPhoto()
+        CameraControl.alsoCamera = app
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent { CameraLike(photo) } }
             // Her face fills the picture at 1x, which is too close.
@@ -157,6 +176,7 @@ class SmartGuideTest {
     @Test
     fun restsBetweenLooks() {
         val photo = testPhoto()
+        CameraControl.alsoCamera = app
         ActivityScenario.launch(MainActivity::class.java).use {
             device.wait(Until.findObject(By.text("Start guiding")), 20_000).click()
             assertNotNull("guide shows", device.wait(Until.findObject(By.desc("Guide menu")), 20_000))
