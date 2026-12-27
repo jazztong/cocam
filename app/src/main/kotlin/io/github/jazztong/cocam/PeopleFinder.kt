@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 class PeopleFinder(context: Context) : Closeable {
     private val model = CompiledModel.create(
         context.assets, "people/efficientdet_lite2_448_ptq.tflite",
-        CompiledModel.Options(Accelerator.CPU).apply { cpuOptions = CompiledModel.CpuOptions(numThreads = 4) },
+        CompiledModel.Options(Accelerator.CPU).apply { cpuOptions = CompiledModel.CpuOptions(numThreads = 2) },
     )
     private val inputs = model.createInputBuffers()
     private val outputs = model.createOutputBuffers()

@@ -78,6 +78,10 @@ Without ChatGPT, everything runs on the phone. With it, a picture goes to OpenAI
 
 Pictures are saved to `DCIM/CoCam`. The smart guide reads the screen only while it runs, and keeps nothing unless the debug mode is on. Google's ML Kit library may send [usage metrics](https://developers.google.com/ml-kit/android-data-disclosure) about itself.
 
+### Battery
+
+The guide looks at the picture five times a second while the view changes, and about once a second while it stays the same. It looks even less often when the phone reports that it is getting warm, or saves its battery.
+
 ### Debug mode
 
 "Debug mode" on the first screen is for finding out why the guide was wrong. While it is on, Co Cam keeps the last 20 small pictures of what the camera saw, the advice, your settings, what ChatGPT answered, and the buttons it found in your camera app. "Send report" puts them in one PDF in Downloads and lets you choose where to send it. Nothing is sent by itself. Sign-in codes and e-mail addresses are left out, but the pictures are not, so look through the PDF first and do not attach it to a public issue. Turning the debug mode off deletes what was kept, but not the PDFs in Downloads.

@@ -92,6 +92,11 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
     private var automatic by mutableStateOf(true)
     private var stuck by mutableStateOf(false)
 
+    /** What the camera app should be set to, since when, and when it was read last. Only touched while operating. */
+    private var wish: Any? = null
+    private var wishMs = 0L
+    private var lookedMs = 0L
+
     /** What was found in the camera app last, to tell why its controls were not recognized. */
     @Volatile private var report = ""
 
@@ -199,6 +204,16 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         val covered = control.isCovered()
         reader?.hidden = covered
         if (covered) return
+        // Reading a whole camera app is a lot of work for the phone, so it is done less often once all is set.
+        val wanted = seen?.advice?.let { it.mode to it.zoom }
+        val now = SystemClock.elapsedRealtime()
+        if (wanted != wish) {
+            wish = wanted
+            wishMs = now
+        } else if (now - wishMs > SET_MS && now - lookedMs < REREAD_MS) {
+            return
+        }
+        lookedMs = now
         val look = control.look()
         if (look == null) {
             report = control.windowNames()
@@ -325,13 +340,17 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         onShot = {
             shot = it
             reader?.guide?.shot = it
+            reader?.wake()
         },
         onZoom = {
             zoom = it
             reader?.zoom = it
             reader?.zoomKnown = true
         },
-        onNextPose = { reader?.guide?.apply { poseTurn++ } },
+        onNextPose = {
+            reader?.guide?.apply { poseTurn++ }
+            reader?.wake()
+        },
         onAsk = {
             open(menu = false)
             reader?.let {
@@ -454,6 +473,7 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         fun whenClean() {
             val waited = SystemClock.elapsedRealtime() - since
             if (reader.seenMs < since + CLEAN_MS && waited < GIVE_UP_MS) {
+                if (waited >= CLEAN_MS) reader.wake()
                 main.postDelayed(::whenClean, SAMPLE, 50)
                 return
             }
@@ -587,6 +607,8 @@ class GuideService : LifecycleService(), SavedStateRegistryOwner {
         private const val CLEAN_MS = 250L
         private const val GIVE_UP_MS = 2500L
         private const val TICK_MS = 400L
+        private const val SET_MS = 6000L
+        private const val REREAD_MS = 2000L
         private const val FORGOTTEN_MS = 5 * 60_000L
 
         /** The long side of the small picture, as a part of the short side of the camera's picture. */

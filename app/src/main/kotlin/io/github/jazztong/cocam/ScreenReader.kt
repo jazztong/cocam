@@ -14,11 +14,11 @@ import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
-import androidx.core.graphics.get
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Box
 import io.github.jazztong.cocam.coach.Brightness
+import io.github.jazztong.cocam.coach.Pace
 import io.github.jazztong.cocam.coach.Sunset
 import io.github.jazztong.cocam.coach.Viewfinder
 import java.nio.ByteBuffer
@@ -100,11 +100,13 @@ class ScreenReader(
     private var detecting = false
     private var closed = false
     private var lastMs = 0L
+    private var glancedMs = 0L
+    private val pace = Pace()
+    private val heat = PhoneHeat(context)
 
     /** The newest screen, kept until the next one, because Android sends none while nothing on it changes. */
     private var newest: Image? = null
     private var newestMs = 0L
-    private var isNew = false
     private val next = Runnable(::analyzeNext)
     private var held = 0
 
@@ -161,7 +163,6 @@ class ScreenReader(
         }
         newest = image
         newestMs = SystemClock.elapsedRealtime()
-        isNew = true
         analyzeNext()
     }
 
@@ -170,15 +171,38 @@ class ScreenReader(
         handler.removeCallbacks(next)
         val image = newest ?: return
         if (closed || paused || detecting) return
-        val wait = lastMs + (if (isNew) MIN_INTERVAL_MS else REPEAT_MS) - SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        val wait = glancedMs + GLANCE_MS - now
         if (wait > 0) {
             handler.postDelayed(next, wait)
             return
         }
-        lastMs = SystemClock.elapsedRealtime()
-        isNew = false
-        analyze(image)
-        if (!detecting) handler.postDelayed(next, REPEAT_MS)
+        glancedMs = now
+        pace.ease = heat.read()
+        val glance = glanceAt(image)
+        if (pace.isDue(glance, now)) {
+            pace.looked(glance, now)
+            lastMs = now
+            analyze(image)
+        }
+        if (!detecting) handler.postDelayed(next, GLANCE_MS)
+    }
+
+    /** Ends the rest between two looks, when something changed that does not show in the picture. */
+    fun wake() = handler.post {
+        pace.wake(SystemClock.elapsedRealtime())
+        analyzeNext()
+    }
+
+    private fun glanceAt(image: Image): IntArray {
+        val part = viewfinder.area ?: Box(0f, 0f, 1f, 1f)
+        val plane = image.planes[0]
+        val pixels = plane.buffer
+        return Pace.glance { x, y ->
+            val row = ((part.top + y * part.height) * image.height).toInt().coerceIn(0, image.height - 1)
+            val column = ((part.left + x * part.width) * image.width).toInt().coerceIn(0, image.width - 1)
+            pixels.get(row * plane.rowStride + column * plane.pixelStride + 1).toInt() and 0xFF
+        }
     }
 
     private fun analyze(image: Image) {
@@ -212,14 +236,13 @@ class ScreenReader(
         val brightness = Brightness.fromLuma(
             ByteBuffer.wrap(luma, top * width + left, luma.size - top * width - left).slice(), w, h, width, 1, turn,
         )
+        // Asking a bitmap for one pixel at a time takes far longer, and hundreds of thousands are needed.
+        val pixels = IntArray(w * h)
+        picture.getPixels(pixels, 0, w, 0, 0, w, h)
         val color = { x: Float, y: Float ->
-            val (atX, atY) = when (turn) {
-                90 -> y to 1 - x
-                180 -> 1 - x to 1 - y
-                270 -> 1 - y to x
-                else -> x to y
-            }
-            picture[(atX * w).toInt(), (atY * h).toInt()]
+            val column = when (turn) { 90 -> y; 180 -> 1 - x; 270 -> 1 - y; else -> x } * w
+            val row = when (turn) { 90 -> 1 - x; 180 -> 1 - y; 270 -> x; else -> y } * h
+            pixels[row.toInt().coerceIn(0, h - 1) * w + column.toInt().coerceIn(0, w - 1)]
         }
         val sunset = Sunset.find(color)
         val tilted = tilt.read(held)
@@ -229,7 +252,7 @@ class ScreenReader(
         val time = lastMs
 
         detecting = true
-        detector.detect(InputImage.fromBitmap(picture, turn), color).addOnCompleteListener({ it.run() }) { task ->
+        detector.detect(InputImage.fromBitmap(picture, turn), color, pace.secondaryMs(time)).addOnCompleteListener({ it.run() }) { task ->
             detecting = false
             if (closed) {
                 finish()
@@ -283,8 +306,7 @@ class ScreenReader(
         const val STRIP = 3
         const val LEAVING_MS = 1000L
         const val LONG_SIDE = 1200
-        const val MIN_INTERVAL_MS = 100L
-        const val REPEAT_MS = 400L
+        const val GLANCE_MS = 100L
         const val MAX_ZOOM = 3f
     }
 }

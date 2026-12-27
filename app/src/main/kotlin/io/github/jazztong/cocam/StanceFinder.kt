@@ -101,7 +101,7 @@ class StanceFinder(context: Context) : Closeable {
     private class Model(context: Context, name: String, private val side: Int) : Closeable {
         private val model = CompiledModel.create(
             context.assets, name,
-            CompiledModel.Options(Accelerator.CPU).apply { cpuOptions = CompiledModel.CpuOptions(numThreads = 4) },
+            CompiledModel.Options(Accelerator.CPU).apply { cpuOptions = CompiledModel.CpuOptions(numThreads = 2) },
         )
         private val inputs = model.createInputBuffers()
         private val outputs = model.createOutputBuffers()

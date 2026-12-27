@@ -61,8 +61,11 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
     private var everyone = emptyList<Someone>()
     private var lastEveryoneMs = 0L
 
-    /** @param color of a place in the upright picture, both from 0 to 1. It is read until the task is done. */
-    fun detect(image: InputImage, color: (Float, Float) -> Int): Task<People> {
+    /**
+     * @param color of a place in the upright picture, both from 0 to 1. It is read until the task is done.
+     * @param everyoneMs how old the answer to who is there and what the place looks like may get
+     */
+    fun detect(image: InputImage, color: (Float, Float) -> Int, everyoneMs: Long = EVERYONE_INTERVAL_MS): Task<People> {
         val turned = image.rotationDegrees % 180 != 0
         val width = (if (turned) image.height else image.width).toFloat()
         val height = (if (turned) image.width else image.height).toFloat()
@@ -70,9 +73,9 @@ class PersonDetector(context: Context, private val executor: Executor) : Closeab
         val face = faces.process(image)
         // The place changes slowly, so it is looked at less often.
         val now = SystemClock.elapsedRealtime()
-        val place = if (now - lastPlaceMs >= PLACE_INTERVAL_MS) places.process(image) else null
+        val place = if (now - lastPlaceMs >= maxOf(PLACE_INTERVAL_MS, everyoneMs)) places.process(image) else null
         if (place != null) lastPlaceMs = now
-        val all = if (now - lastEveryoneMs >= EVERYONE_INTERVAL_MS) {
+        val all = if (now - lastEveryoneMs >= everyoneMs) {
             finder.onSuccessTask(finderThread) {
                 Tasks.forResult(withStances(it.find(width / height, color), width / height, now, color))
             }

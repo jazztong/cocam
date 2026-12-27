@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -30,6 +31,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import io.github.jazztong.cocam.coach.Advice
 import io.github.jazztong.cocam.coach.Brightness
+import io.github.jazztong.cocam.coach.Pace
 import io.github.jazztong.cocam.coach.Sunset
 import java.io.IOException
 import java.util.concurrent.Executor
@@ -96,6 +98,8 @@ class CameraSession(private val context: Context) {
 
     /** Only touched on [worker]. */
     private var detecting = false
+    private val pace = Pace()
+    private val heat = PhoneHeat(context)
 
     suspend fun start(owner: LifecycleOwner, view: PreviewView) {
         try {
@@ -217,6 +221,18 @@ class CameraSession(private val context: Context) {
             proxy.close()
             return
         }
+        val now = SystemClock.elapsedRealtime()
+        pace.ease = heat.read()
+        val glance = proxy.planes[0].run {
+            Pace.glance { x, y ->
+                buffer.get((y * proxy.height).toInt() * rowStride + (x * proxy.width).toInt() * pixelStride).toInt() and 0xFF
+            }
+        }
+        if (!pace.isDue(glance, now)) {
+            proxy.close()
+            return
+        }
+        pace.looked(glance, now)
         val rotation = proxy.imageInfo.rotationDegrees
         val held = tilt.read(displayRotation)
         val turned = rotation % 180 != 0
@@ -231,7 +247,7 @@ class CameraSession(private val context: Context) {
         val ratio = zoom
 
         detecting = true
-        detector.detect(InputImage.fromMediaImage(media, rotation), color).addOnCompleteListener(DIRECT) { task ->
+        detector.detect(InputImage.fromMediaImage(media, rotation), color, pace.secondaryMs(now)).addOnCompleteListener(DIRECT) { task ->
             detecting = false
             proxy.close()
             if (closed) {
