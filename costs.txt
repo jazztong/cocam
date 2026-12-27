@@ -1,0 +1,7 @@
+milliseconds, and processor time of all threads
+reading colors  202   57
+everyone        767  359
+two stances     237  193
+body             59   15
+faces           308  157
+place           115   22

@@ -1,0 +1,9 @@
+percent of one core   guiding, only the picture
+all 55.3 43.4
+RenderThread        24.0  37.1
+screen-reader       11.7   0.0
+pool-#-threa        11.7   0.0
+.jazztong.cocam      3.1   4.8
+Thread-#             1.9   0.7
+HeapTaskDaemon       1.8   0.0
+binder:#_#           0.1   0.5
